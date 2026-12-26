@@ -11,22 +11,22 @@
 - **Minimal dependency footprint**: `zod` (`^3.25.0`) is the sole runtime dependency. `@modelcontextprotocol/sdk` is an **optional `peerDependency`** (only needed when using `webagent-kit/adapters/mcp` or `webagent-kit mcp`).
 - **Node.js runtime only**: uses `node:child_process`, `node:fs/promises`, `node:net`, `node:crypto` — never import into Edge / Cloudflare Workers bundles.
 
-## 2. Installation (Git + Commit Hash)
-
-Latest verified commit hash: `b92ba461ecc185ca51d639817123a7313ad2a1e9` (use the latest pushed `HEAD` when upgrading).
+## 2. Installation (Git HTTPS)
 
 ```bash
-pnpm add git+https://github.com/xzsean666/webagent-kit.git#b92ba461ecc185ca51d639817123a7313ad2a1e9
+pnpm add git+https://github.com/xzsean666/webagent-kit.git
+# Or pin a specific commit if needed:
+# pnpm add git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>
 ```
 
-For `pnpm` v10+ / v12 installing from GitHub HTTPS, `dist/` is built locally via `"prepare": "tsup"`. Consumers **must** allow the exact resolved codeload tarball key in `pnpm-workspace.yaml` (bare `webagent-kit: true` or `webagent-kit@0.1.0` are rejected by pnpm 12 with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`):
+For `pnpm` v10+ / v12 installing from GitHub HTTPS, `dist/` is built locally via `"prepare": "tsup"`. Consumers **must** allow the exact resolved codeload tarball key in `pnpm-workspace.yaml` (bare `webagent-kit: true` or `webagent-kit@0.1.0` are rejected by pnpm 12 with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`; the error output prints the exact key to copy):
 
 ```yaml
 allowBuilds:
-  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/b92ba461ecc185ca51d639817123a7313ad2a1e9": true
+  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/<commit-hash>": true
 ```
 
-> When upgrading to a newer commit, replace the hash in both `package.json` and `pnpm-workspace.yaml` `allowBuilds`.
+> When upgrading, update the resolved `<commit-hash>` in `pnpm-workspace.yaml` `allowBuilds` (and in `package.json` if pinned).
 > Verified with `pnpm v12.29.0`: installing `webagent-kit` pulls only `+2` packages (`webagent-kit` + `zod`). Installing `@modelcontextprotocol/sdk` adds ~`+92` transitive packages, keeping non-MCP consumers ultra-lean.
 
 Optional MCP peer dependency (only if using MCP):

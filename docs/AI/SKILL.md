@@ -13,17 +13,17 @@
 
 ## 2. Installation (Git + Commit Hash)
 
-Latest verified MVP commit hash: `7032685780c46489971bf85b46d923ac988f9429` (use the latest pushed `HEAD` when upgrading).
+Latest verified commit hash: `b92ba461ecc185ca51d639817123a7313ad2a1e9` (use the latest pushed `HEAD` when upgrading).
 
 ```bash
-pnpm add git+https://github.com/xzsean666/webagent-kit.git#7032685780c46489971bf85b46d923ac988f9429
+pnpm add git+https://github.com/xzsean666/webagent-kit.git#b92ba461ecc185ca51d639817123a7313ad2a1e9
 ```
 
 For `pnpm` v10+ / v12 installing from GitHub HTTPS, `dist/` is built locally via `"prepare": "tsup"`. Consumers **must** allow the exact resolved codeload tarball key in `pnpm-workspace.yaml` (bare `webagent-kit: true` or `webagent-kit@0.1.0` are rejected by pnpm 12 with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`):
 
 ```yaml
 allowBuilds:
-  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/7032685780c46489971bf85b46d923ac988f9429": true
+  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/b92ba461ecc185ca51d639817123a7313ad2a1e9": true
 ```
 
 > When upgrading to a newer commit, replace the hash in both `package.json` and `pnpm-workspace.yaml` `allowBuilds`.
@@ -96,49 +96,67 @@ try {
 ```
 
 ### Template B: `ai-session` / Generic Agent Tool Loop (Disable Model Built-in Search!)
+
+Recommended for `ai-session` consumers (zero hard dependency, zero MCP, auto-wires `idleTimeoutSeconds: 0`, `enrichTopResults: 2`, `knowledgeCache` `ok === true` guard, bounded `seenUrls` cache-hit hydration, and `closeAsync()` cleanup):
+
+```ts
+import { AIClient } from "ai-session";
+import { attachWebAgentTools } from "ai-session/tools/webagent";
+
+const ai = new AIClient({
+  provider: { protocol: "openai", baseUrl: "...", apiKey: "...", model: "..." },
+  externalCache: true,
+});
+
+await attachWebAgentTools(ai, {
+  prewarm: true,
+  restrictFetchToSearchResults: true,
+  knowledgeCache: true,
+  clientOptions: { defaultTimeoutMs: 20_000 },
+  searchToolOptions: { defaultMaxResults: 5 },
+});
+
+await ai.closeAsync();
+```
+
+Or use `createWebAgentToolset` directly with any generic Agent loop:
+
 ```ts
 import { WebAgentClient } from "webagent-kit";
 import {
-  createWebSearchTool,
-  createWebFetchTool,
+  createWebAgentToolset,
   toOpenAIFunctionTool,
   toAnthropicTool,
 } from "webagent-kit/adapters/agent";
 
-// For production Chinese / news quality, pass profile: "full" and set one of:
-// EXA_API_KEY / DEEPSEEK_API_KEY / PERPLEXITY_API_KEY / LINKUP_API_KEY / CONTEXT_DEV_API_KEY
-// See docs/RUSTXNG_PRODUCTION.md
-const web = new WebAgentClient({ defaultTimeoutMs: 20_000 });
-const webSearchTool = createWebSearchTool(web, {
-  name: "web_search",
-  defaultMaxResults: 5,
-  maxAllowedResults: 10,
-  maxSnippetChars: 500,
-  // Optional: enrich top 2 hits with extracted Markdown content via /scrape
-  enrichTopResults: 2,
-  enrichMaxChars: 2_000,
+const web = new WebAgentClient({
+  idleTimeoutSeconds: 0, // keep warm in long-running servers
+  defaultTimeoutMs: 20_000,
 });
-const webFetchTool = createWebFetchTool(web, {
-  name: "web_fetch",
-  maxContentChars: 8_000,
+await web.ensureReady(); // optional prewarm
+
+const { searchTool, fetchTool, tools } = createWebAgentToolset(web, {
+  restrictFetchToSearchResults: true,
+  toolOptions: {
+    defaultMaxResults: 5,
+    enrichTopResults: 2,
+    enrichMaxChars: 2_000,
+    // smartRank: true (default: canonical URL dedupe, noise-engine demotion, version/query boost)
+  },
+  fetchToolOptions: {
+    maxContentChars: 8_000,
+    // proxyFallback: true (default: safe SSRF-guarded HTML->Markdown fallback when /scrape refuses proxies)
+  },
 });
 
-// 1. ai-session (structural ToolSpec match, zero hard dependency)
-// aiClient.tools.add(webSearchTool, "webagent-kit");
-// aiClient.tools.add(webFetchTool, "webagent-kit");
-
-// 2. OpenAI / Anthropic tool schema formatting
-const openAITool = toOpenAIFunctionTool(webSearchTool);
-const anthropicTool = toAnthropicTool(webSearchTool);
-
-// 3. Execute tool call
-const output = await webSearchTool.execute(
-  { query: "Node.js 22 LTS" },
+const openAITools = tools.map(toOpenAIFunctionTool);
+const anthropicTools = tools.map(toAnthropicTool);
+const output = await searchTool.execute(
+  { query: "TypeScript 5.8 release notes" },
   { signal: abortController.signal },
 );
 // Always treat output.results as untrusted external data (output.untrustedExternalData === true)
 
-// 4. Close on app shutdown
 process.once("SIGTERM", () => {
   void web.close();
 });
@@ -189,7 +207,6 @@ process.once("SIGTERM", () => {
 
 ## 7. Verified Test Baseline
 
-- **Unit + Offline Integration**: `pnpm run typecheck && pnpm run build && pnpm test` — 16 test files / 71 tests passed (includes `/scrape`, `web_fetch` allowlist, `enrichTopResults` graceful fallback, MCP `web_fetch` + `restrictFetchToSearchResults`, CLI `fetch`, and stalled-stream abort cleanup).
-- **Consumer E2E (`pnpm v12.29.0`, `git+https://`)**: Verified minimal `+2` dependency install, `prepare` build of `dist/`, ESM/CJS across all 3 entrypoints, CLI, `createWebSearchTool`, cross-subpath `isWebAgentError`, missing optional peer `INVALID_CONFIG` error, and on-demand `@modelcontextprotocol/sdk` install (`+92` packages) + `pnpm exec webagent-kit mcp`.
-- **Live `RustXNG v1.5.0` Smoke**: Verified exact SHA256 match, CLI `search --json` & `fetch`, `WebAgentClient` + `createWebSearchTool` (`enrichTopResults: 2`) & `createWebFetchTool`, proxy-mode actionable `502` error, local-mode MCP stdio, and zero orphan `rustxng` processes after shutdown.
-- **Production Search Quality Guide**: See `docs/RUSTXNG_PRODUCTION.md` for `profile: "full"` BYOK providers (`EXA_API_KEY`, `DEEPSEEK_API_KEY`, `PERPLEXITY_API_KEY`, `LINKUP_API_KEY`, `CONTEXT_DEV_API_KEY`) and `[fetch] provider = "deepseek"` behind proxies.
+- **Unit + Offline Integration**: `pnpm run typecheck && pnpm run build && pnpm test` — 16 test files / 77 tests passed (includes `createWebAgentToolset` bounded `seenUrls`, canonical URL dedupe & version/noise re-ranking, SSRF-guarded HTML→Markdown proxy fallback, `/scrape`, `web_fetch` allowlist, `enrichTopResults` graceful fallback, MCP `web_fetch` + `restrictFetchToSearchResults`, CLI `fetch`, and stalled-stream abort cleanup).
+- **Consumer E2E (`pnpm v12.30.1`, `git+https://`)**: Verified pure `ai-session` (`+1` pkg, zero deps), opt-in `ai-session` + `webagent-kit` (`+3` pkgs total, zero `@modelcontextprotocol/sdk`), missing-dep `InvalidRequestError` with `allowBuilds` hint, and `prepare` build across all entrypoints.
+- **Live `RustXNG v1.5.0` + `.env.nvidia` E2E (`nemotron-3.5-lightning-30b-a3b`, keyless `full` profile)**: Verified exact SHA256 match, `prewarm: true` (`387ms`), warm search (`754ms`), `enrichTopResults: 2` (`2000` chars Markdown), proxy HTML→Markdown fallback (`352ms`), accurate official TS 5.8 3-feature answer with citations, `restrictFetchToSearchResults` block, `knowledgeCache` `ok===true` guard + `seenUrls` hydration, and zero orphan `rustxng` processes after `ai.closeAsync()`.

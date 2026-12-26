@@ -57,11 +57,11 @@
 - **Decision**: MVP delivers rock-solid `web_search` only across SDK, Agent Tool, MCP, and CLI. Defer `web_fetch`/`web_scrape`/`web_research`/`web_engine_status` and caching to post-MVP (`TASK-015`).
 - **Consequences**: Faster delivery, minimal attack surface, cleaner contracts.
 
-## ADR-010: Default RustXNG Profile Is `standard`
-- **Status**: Accepted
-- **Context**: Verified in RustXNG `docs/CLI.md` and `docs/CLEAN-PROFILE.md`: `clean` disables all external search engines and causes `/readyz` to return `503` unless a local Tantivy index exists; `full` adds optional BYOK providers.
-- **Decision**: Default to `--profile standard` (keyless providers allowing automated use). Allow callers to override to `full` or `clean` via `options.profile` / `WEBAGENT_PROFILE`.
-- **Consequences**: Works out of the box with zero API keys or local index setup.
+## ADR-010: Default RustXNG Profile Is `full` (Zero Keys Required)
+- **Status**: Accepted (updated from `standard` per user preference)
+- **Context**: Verified in RustXNG `v1.5.0`: `clean` disables all external search engines and returns `503` without a local Tantivy index; `full` includes all keyless `standard` engines and automatically skips optional BYOK API providers when no API key is configured.
+- **Decision**: Default to `--profile full` so out-of-the-box usage stays completely free (zero keys required) while automatically unlocking any BYOK provider if the operator later supplies an environment key. Allow callers to override to `standard` or `clean` via `options.profile` / `WEBAGENT_PROFILE`.
+- **Consequences**: Zero extra configuration or required keys; consistent free default with smooth opt-in upgrade path.
 
 ## ADR-011: Declare `@modelcontextprotocol/sdk` as Optional Peer Dependency
 - **Status**: Accepted

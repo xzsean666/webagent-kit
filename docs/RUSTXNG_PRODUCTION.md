@@ -1,6 +1,6 @@
 # RustXNG 生产级高质量配置指南（BYOK / Full Profile / 正文抓取）
 
-`webagent-kit` 默认使用 `RustXNG v1.5.0` 的 `standard` profile（41 个免 Key 引擎）。实测结论如下：
+`webagent-kit` 默认使用 `RustXNG v1.5.0` 的 **`full` profile**（完全免费、无需任何第三方 API Key；`full` 包含全部 41 个免 Key 引擎，未配置 Key 的 BYOK 引擎会自动跳过）。实测结论如下：
 
 - **适合直接用的场景**：英文官网、技术文档、GitHub、Stack Overflow、MDN、npm、crates.io、arXiv、Wikipedia，配合 `web_fetch`（`/scrape`）可直接拿到干净的结构化 Markdown 正文。
 - **需要升级配置的生产场景**：中文通用问答、新闻时效、高召回率商业搜索（因为 `standard` 下的 `mwmbl` 匿名配额仅 1,000 次/月、1 req/s 且数据为 `CC BY-NC-SA 4.0`；DuckDuckGo / Brave HTML / Bing / Qwant / Yandex 等均因 CAPTCHA/403/429 默认禁用）。

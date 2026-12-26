@@ -34,7 +34,7 @@ describe("resolveConfig", () => {
     const env = {
       WEBAGENT_MODE: "remote",
       WEBAGENT_REMOTE_URL: "https://search.example.com///",
-      WEBAGENT_PROFILE: "full",
+      WEBAGENT_PROFILE: "standard",
       WEBAGENT_HOST: "localhost",
       WEBAGENT_PORT: "29483",
       WEBAGENT_IDLE_TIMEOUT: "60",
@@ -47,7 +47,7 @@ describe("resolveConfig", () => {
     const fromEnv = resolveConfig({}, env);
     expect(fromEnv.mode).toBe("remote");
     expect(fromEnv.baseUrl).toBe("https://search.example.com");
-    expect(fromEnv.profile).toBe("full");
+    expect(fromEnv.profile).toBe("standard");
     expect(fromEnv.host).toBe("localhost");
     expect(fromEnv.port).toBe(29483);
     expect(fromEnv.idleTimeoutSeconds).toBe(60);

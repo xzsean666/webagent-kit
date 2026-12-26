@@ -32,7 +32,7 @@ export interface WebAgentClientOptions {
   host?: string;
   /** Local Mode port. Omit or 0 to pick a free loopback port automatically. */
   port?: number;
-  /** RustXNG built-in profile. Default: "standard". */
+  /** RustXNG built-in profile. Default: "full" (free keyless engines active; optional BYOK engines skipped when no key is set). */
   profile?: RustXngProfile;
   /** Optional RustXNG TOML config file path (-c / --config). */
   configPath?: string;

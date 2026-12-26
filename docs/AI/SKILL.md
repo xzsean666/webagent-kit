@@ -4,7 +4,7 @@
 
 ## 1. Purpose & Core Guarantee
 
-`webagent-kit` is a lightweight, framework-agnostic Node.js (`>=20.0.0`) / TypeScript Web Search SDK backed by official upstream **RustXNG** (`v1.5.0` pinned, `AGPL-3.0-or-later`, executed as a loopback external child process — never forked or committed).
+`webagent-kit` is a lightweight, framework-agnostic Node.js (`>=20.0.0`) / TypeScript Web Search SDK backed by official upstream **RustXNG** (`v1.5.0` pinned, `AGPL-3.0-or-later`, executed as a loopback external child process — never forked or committed). Default profile is **`full`** (completely free with zero API keys required; optional BYOK API providers are automatically skipped unless their env key is set).
 
 - **Replaces model built-in web search** with a deterministic, auditable `web_search` tool or MCP stdio server.
 - **Web search + full Markdown fetch**: exposes `web_search` (with optional `engines`, `categories`, and `enrichTopResults`) and `web_fetch` (clean Markdown/PDF extraction via RustXNG `/scrape`), both marking `untrustedExternalData: true`.

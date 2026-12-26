@@ -9,7 +9,7 @@ import { noopLogger } from "./logger.js";
 
 export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 0;
-export const DEFAULT_PROFILE: RustXngProfile = "standard";
+export const DEFAULT_PROFILE: RustXngProfile = "full";
 export const DEFAULT_IDLE_TIMEOUT_SECONDS = 300;
 export const DEFAULT_STARTUP_TIMEOUT_MS = 15_000;
 export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5_000;

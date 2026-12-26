@@ -26,7 +26,7 @@ export interface WebAgentClientOptions {
   host?: string;
   /** Local Mode port. Omit or 0 to pick a free loopback port automatically. */
   port?: number;
-  /** RustXNG built-in profile. Default: "standard". */
+  /** RustXNG built-in profile. Default: "full" (keyless engines active; optional BYOK skipped when no key is set). */
   profile?: RustXngProfile;
   /** Optional RustXNG TOML config file path (-c / --config). */
   configPath?: string;
@@ -322,7 +322,7 @@ Exit codes: `0` success, `1` runtime/network/verification error, `2` CLI usage e
 | `WEBAGENT_REMOTE_URL` | RustXNG base URL for Remote Mode | — |
 | `WEBAGENT_BINARY_PATH` | Override local `rustxng` binary path | — |
 | `WEBAGENT_CACHE_DIR` | Override binary cache directory | OS user cache |
-| `WEBAGENT_PROFILE` | `standard`, `full`, or `clean` | `"standard"` |
+| `WEBAGENT_PROFILE` | `standard`, `full`, or `clean` | `"full"` |
 | `WEBAGENT_HOST` | Local Mode bind host | `"127.0.0.1"` |
 | `WEBAGENT_PORT` | Local Mode bind port (`0` = ephemeral) | `0` |
 | `WEBAGENT_IDLE_TIMEOUT` | RustXNG idle exit seconds (`0` = never) | `300` |

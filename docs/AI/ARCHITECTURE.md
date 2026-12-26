@@ -146,7 +146,7 @@ sequenceDiagram
 - **IPv6 & proxy safety**:
   - Format IPv6 loopback URLs with brackets (`http://[::1]:<port>`).
   - Note that Node.js `fetch` does not universally honor `HTTP_PROXY`/`HTTPS_PROXY` without explicit runtime flags (e.g. `NODE_USE_ENV_PROXY=1`); local loopback calls should never route through HTTP proxies (`NO_PROXY=127.0.0.1,localhost`).
-- **Profile default**: Use `standard` by default (keyless providers allowing automated use). Document that `clean` requires local Tantivy indexes and causes `/readyz` to return `503` without one.
+- **Profile default**: Use `full` by default (includes all keyless `standard` providers with zero API keys required; optional BYOK API providers are automatically skipped at startup unless their env key is set). Document that `clean` requires local Tantivy indexes and causes `/readyz` to return `503` without one.
 - **Remote Mode bypass**: In `mode: "remote"`, `BinaryManager` and `RuntimeManager` are never invoked; `close()` only marks the client closed.
 
 ## 6. Security & Isolation Boundaries

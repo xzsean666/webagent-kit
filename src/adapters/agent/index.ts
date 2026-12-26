@@ -2,8 +2,15 @@ export {
   toAnthropicTool,
   toOpenAIFunctionTool,
   type AnthropicTool,
+  type FormattableAgentTool,
   type OpenAIFunctionTool,
 } from "./formatters.js";
+export {
+  DEFAULT_MAX_SEEN_URLS,
+  createWebAgentToolset,
+  type WebAgentToolset,
+  type WebAgentToolsetOptions,
+} from "./toolset.js";
 export {
   buildWebSearchToolParameters,
   createWebSearchTool,

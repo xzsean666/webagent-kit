@@ -1,5 +1,10 @@
 import type { AgentToolDefinition } from "./web-search-tool.js";
 
+export type FormattableAgentTool = Pick<
+  AgentToolDefinition,
+  "name" | "description" | "parameters"
+>;
+
 export interface OpenAIFunctionTool {
   type: "function";
   function: {
@@ -16,7 +21,7 @@ export interface AnthropicTool {
 }
 
 export function toOpenAIFunctionTool(
-  tool: AgentToolDefinition,
+  tool: FormattableAgentTool,
 ): OpenAIFunctionTool {
   return {
     type: "function",
@@ -28,7 +33,7 @@ export function toOpenAIFunctionTool(
   };
 }
 
-export function toAnthropicTool(tool: AgentToolDefinition): AnthropicTool {
+export function toAnthropicTool(tool: FormattableAgentTool): AnthropicTool {
   return {
     name: tool.name,
     description: tool.description,

@@ -1,14 +1,11 @@
 import type { WebAgentLogger } from "../../types/index.js";
 import { InvalidConfigError } from "../../utils/errors.js";
 import { createStderrLogger, emitLog } from "../../utils/logger.js";
-import {
-  createWebFetchTool,
-  type WebFetchToolOptions,
-} from "../agent/web-fetch-tool.js";
-import {
-  createWebSearchTool,
-  type SearchCapableClient,
-  type WebSearchToolOptions,
+import { createWebAgentToolset } from "../agent/toolset.js";
+import type { WebFetchToolOptions } from "../agent/web-fetch-tool.js";
+import type {
+  SearchCapableClient,
+  WebSearchToolOptions,
 } from "../agent/web-search-tool.js";
 
 export interface ClosableSearchClient extends SearchCapableClient {
@@ -83,34 +80,17 @@ export async function createMcpServer(
   const { Server, ListToolsRequestSchema, CallToolRequestSchema } =
     await loadMcpSdk();
 
-  const seenUrls = new Set<string>();
-  const searchTool = createWebSearchTool(client, {
-    ...options.toolOptions,
-    throwOnError: false,
-    onResultUrls: (urls) => {
-      for (const u of urls) seenUrls.add(u);
-      options.toolOptions?.onResultUrls?.(urls);
+  const { tools } = createWebAgentToolset(client, {
+    toolOptions: {
+      ...options.toolOptions,
+      throwOnError: false,
     },
+    fetchToolOptions: {
+      ...options.fetchToolOptions,
+      throwOnError: false,
+    },
+    restrictFetchToSearchResults: options.restrictFetchToSearchResults,
   });
-
-  const fetchTool =
-    typeof client.fetch === "function"
-      ? createWebFetchTool(
-          { fetch: (input) => client.fetch!(input) },
-          {
-            ...options.fetchToolOptions,
-            ...(options.restrictFetchToSearchResults
-              ? { allowedUrls: seenUrls }
-              : {}),
-            throwOnError: false,
-          },
-        )
-      : undefined;
-
-  const tools = [
-    searchTool,
-    ...(fetchTool ? [fetchTool] : []),
-  ];
 
   const server = new Server(
     {

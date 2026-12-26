@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createWebAgentToolset,
   createWebFetchTool,
   createWebSearchTool,
   toAnthropicTool,
@@ -205,5 +206,121 @@ describe("agent adapter", () => {
     expect(ok.untrustedExternalData).toBe(true);
     expect(ok.truncated).toBe(true);
     expect(Array.from(ok.markdown).length).toBe(120);
+  });
+
+  it("createWebAgentToolset wires bounded seenUrls allowlist and chains onResultUrls", async () => {
+    const seenByCaller: string[] = [];
+    const fetchMock = vi.fn(async ({ url }: { url: string }) => ({
+      url,
+      status: "ok" as const,
+      markdown: `page:${url}`,
+      truncated: false,
+      elapsedMs: 5,
+    }));
+    const searchMock = vi.fn(async ({ query }: { query: string }) => ({
+      query,
+      results: [
+        { title: "One", url: "https://one.example", content: "1", engines: ["mdn"] },
+        { title: "Two", url: "https://two.example", content: "2", engines: ["mdn"] },
+        { title: "Three", url: "https://three.example", content: "3", engines: ["mdn"] },
+      ],
+      suggestions: [],
+      unresponsiveEngines: [],
+      elapsedMs: 4,
+    }));
+
+    const toolset = createWebAgentToolset(
+      { search: searchMock, fetch: fetchMock },
+      {
+        restrictFetchToSearchResults: true,
+        maxSeenUrls: 2,
+        toolOptions: {
+          onResultUrls: (urls) => seenByCaller.push(...urls),
+        },
+      },
+    );
+
+    expect(toolset.tools).toHaveLength(2);
+    expect(toolset.fetchTool).toBeDefined();
+    expect(toOpenAIFunctionTool(toolset.fetchTool!).function.name).toBe("web_fetch");
+    expect(toAnthropicTool(toolset.fetchTool!).name).toBe("web_fetch");
+
+    const blockedBefore = await toolset.fetchTool!.execute({
+      url: "https://one.example",
+    });
+    expect(blockedBefore.ok).toBe(false);
+    expect(blockedBefore.error?.code).toBe("INVALID_SEARCH_INPUT");
+
+    await toolset.searchTool.execute({ query: "docs" });
+    expect(seenByCaller).toEqual([
+      "https://one.example",
+      "https://two.example",
+      "https://three.example",
+    ]);
+    // Bounded LRU/FIFO cap evicted oldest URL
+    expect(Array.from(toolset.seenUrls)).toEqual([
+      "https://two.example",
+      "https://three.example",
+    ]);
+
+    const evicted = await toolset.fetchTool!.execute({ url: "https://one.example" });
+    expect(evicted.ok).toBe(false);
+
+    const allowed = await toolset.fetchTool!.execute({ url: "https://two.example" });
+    expect(allowed.ok).toBe(true);
+    expect(allowed.markdown).toBe("page:https://two.example");
+
+    // Manual recordUrls (e.g. from cache hit) refreshes recency and allows fetch
+    toolset.recordUrls(["https://one.example"]);
+    expect(Array.from(toolset.seenUrls)).toEqual([
+      "https://three.example",
+      "https://one.example",
+    ]);
+    const restored = await toolset.fetchTool!.execute({ url: "https://one.example" });
+    expect(restored.ok).toBe(true);
+  });
+
+  it("createWebAgentToolset respects includeFetch: false and caller allowedUrls", async () => {
+    const fetchMock = vi.fn(async ({ url }: { url: string }) => ({
+      url,
+      status: "ok" as const,
+      markdown: "ok",
+      truncated: false,
+      elapsedMs: 1,
+    }));
+    const searchOnly = createWebAgentToolset(
+      { search: vi.fn(), fetch: fetchMock },
+      { includeFetch: false },
+    );
+    expect(searchOnly.fetchTool).toBeUndefined();
+    expect(searchOnly.tools).toHaveLength(1);
+
+    const strict = createWebAgentToolset(
+      {
+        search: vi.fn(async () => ({
+          query: "q",
+          results: [
+            { title: "A", url: "https://a.example", content: "a", engines: [] },
+            { title: "B", url: "https://b.example", content: "b", engines: [] },
+          ],
+          suggestions: [],
+          unresponsiveEngines: [],
+          elapsedMs: 1,
+        })),
+        fetch: fetchMock,
+      },
+      {
+        restrictFetchToSearchResults: true,
+        fetchToolOptions: {
+          allowedUrls: new Set(["https://a.example"]),
+        },
+      },
+    );
+
+    await strict.searchTool.execute({ query: "q" });
+    const denied = await strict.fetchTool!.execute({ url: "https://b.example" });
+    expect(denied.ok).toBe(false);
+    const allowed = await strict.fetchTool!.execute({ url: "https://a.example" });
+    expect(allowed.ok).toBe(true);
   });
 });

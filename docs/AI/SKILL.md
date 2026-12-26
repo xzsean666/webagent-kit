@@ -46,9 +46,9 @@ pnpm add @modelcontextprotocol/sdk
 - Types: `WebAgentMode`, `RustXngProfile`, `RustXngSearchMode`, `ClientLifecycleState`, `LibcFlavor`, `WebAgentLogger`, `WebAgentClientOptions`, `ResolvedConfig`, `PlatformTarget`, `BinaryInfo`, `RustXngReleaseAsset`, `RustXngReleaseManifest`, `RuntimeInfo`, `HealthStatus`, `ClientStatus`, `SearchOptions`, `SearchResult`, `SearchResponse`, `WebAgentClientDependencies`, `BinaryManagerOptions`, `EnsureBinaryOptions`, `RuntimeManagerOptions`, `RuntimeStartOptions`, `RuntimeExitEvent`, `SearchClientOptions`, `SearchCallOptions`, `HealthCallOptions`, `CacheDirOptions`, `PlatformDetectOptions`, `CombinedAbortSignal`, `LogLevel`, `WebAgentErrorOptions`
 
 ### `webagent-kit/adapters/agent` (`dist/adapters/agent.d.ts`)
-- Functions: `createWebAgentToolset`, `createWebSearchTool`, `createWebFetchTool`, `toOpenAIFunctionTool`, `toAnthropicTool`, `buildWebSearchToolParameters`, `buildWebFetchToolParameters`, `truncateSnippet`
+- Functions: `createWebAgentToolset`, `createWebSearchTool`, `createWebFetchTool`, `rankAndDedupeResults`, `canonicalizeResultUrl`, `extractReadableMarkdownFromHtml`, `fetchReadablePageFallback`, `isProxyUnavailableScrapeError`, `toOpenAIFunctionTool`, `toAnthropicTool`, `buildWebSearchToolParameters`, `buildWebFetchToolParameters`, `truncateSnippet`
 - Constants: `DEFAULT_MAX_SEEN_URLS` (`2000`)
-- Types: `WebAgentToolset`, `WebAgentToolsetOptions`, `AgentToolDefinition`, `AgentToolExecutionContext`, `FormattableAgentTool`, `SearchCapableClient`, `FetchCapableClient`, `WebSearchToolOptions`, `WebSearchToolOutput`, `WebSearchToolResultItem`, `WebFetchToolDefinition`, `WebFetchToolOptions`, `WebFetchToolOutput`, `OpenAIFunctionTool`, `AnthropicTool`
+- Types: `WebAgentToolset`, `WebAgentToolsetOptions`, `RankSearchResultsOptions`, `FallbackFetchOptions`, `AgentToolDefinition`, `AgentToolExecutionContext`, `FormattableAgentTool`, `SearchCapableClient`, `FetchCapableClient`, `WebSearchToolOptions`, `WebSearchToolOutput`, `WebSearchToolResultItem`, `WebFetchToolDefinition`, `WebFetchToolOptions`, `WebFetchToolOutput`, `OpenAIFunctionTool`, `AnthropicTool`
 
 ### `webagent-kit/adapters/mcp` (`dist/adapters/mcp.d.ts`)
 - Functions: `createMcpServer` (async, returns `Promise<McpServerLike>`, exposes `web_search` and `web_fetch` when client implements `fetch()`), `runMcpStdioServer`

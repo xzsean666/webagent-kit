@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { FetchOptions, FetchResponse } from "../../types/index.js";
 import {
+  fetchReadablePageFallback,
+  isProxyUnavailableScrapeError,
+} from "./html-fallback.js";
+import {
   InvalidSearchInputError,
   isWebAgentError,
 } from "../../utils/errors.js";
@@ -55,6 +59,13 @@ export interface WebFetchToolOptions {
   defaultTimeoutMs?: number;
   /** Throw typed error instead of returning { ok: false, error }. Default: false. */
   throwOnError?: boolean;
+  /**
+   * Fall back to a safe SSRF-guarded Node HTML->Markdown fetch ONLY when RustXNG /scrape
+   * reports it is unavailable due to HTTP/HTTPS proxy env vars. Default: true.
+   */
+  proxyFallback?: boolean;
+  /** Optional custom fetch implementation for the proxy fallback. */
+  fallbackFetch?: typeof globalThis.fetch;
 }
 
 const DEFAULT_FETCH_TOOL_NAME = "web_fetch";
@@ -100,6 +111,7 @@ export function createWebFetchTool(
     maxAllowedChars,
   );
   const throwOnError = options.throwOnError ?? false;
+  const proxyFallback = options.proxyFallback ?? true;
 
   const argsSchema = z
     .object({
@@ -167,15 +179,30 @@ export function createWebFetchTool(
         }
 
         const maxChars = parsed.data.maxChars ?? defaultMaxChars;
-        const response = await client.fetch({
-          url: targetUrl,
-          formats: ["markdown"],
-          maxChars,
-          ...(options.defaultTimeoutMs !== undefined
-            ? { timeoutMs: options.defaultTimeoutMs }
-            : {}),
-          ...(context?.signal !== undefined ? { signal: context.signal } : {}),
-        });
+        let response;
+        try {
+          response = await client.fetch({
+            url: targetUrl,
+            formats: ["markdown"],
+            maxChars,
+            ...(options.defaultTimeoutMs !== undefined
+              ? { timeoutMs: options.defaultTimeoutMs }
+              : {}),
+            ...(context?.signal !== undefined ? { signal: context.signal } : {}),
+          });
+        } catch (err) {
+          if (proxyFallback && isProxyUnavailableScrapeError(err)) {
+            response = await fetchReadablePageFallback({
+              url: targetUrl,
+              maxChars,
+              timeoutMs: options.defaultTimeoutMs,
+              signal: context?.signal,
+              fetchImpl: options.fallbackFetch,
+            });
+          } else {
+            throw err;
+          }
+        }
 
         const rawMarkdown = response.markdown ?? "";
         const markdown = truncateSnippet(rawMarkdown, maxChars);

@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  canonicalizeResultUrl,
   createWebAgentToolset,
   createWebFetchTool,
   createWebSearchTool,
+  extractReadableMarkdownFromHtml,
+  fetchReadablePageFallback,
+  rankAndDedupeResults,
   toAnthropicTool,
   toOpenAIFunctionTool,
   truncateSnippet,
   type SearchCapableClient,
 } from "../../src/adapters/agent/index.js";
-import { InvalidSearchInputError, TimeoutError } from "../../src/utils/errors.js";
+import {
+  InvalidSearchInputError,
+  SearchRequestError,
+  TimeoutError,
+} from "../../src/utils/errors.js";
 
 // Structural compatibility check with ai-session ToolSpec shape
 interface AiSessionLikeToolSpec {
@@ -322,5 +330,162 @@ describe("agent adapter", () => {
     expect(denied.ok).toBe(false);
     const allowed = await strict.fetchTool!.execute({ url: "https://a.example" });
     expect(allowed.ok).toBe(true);
+  });
+
+  it("canonicalizes URLs, deduplicates, demotes noise engines, and boosts version matches", () => {
+    expect(canonicalizeResultUrl("https://Example.COM/docs/?utm_source=x&a=1#top")).toBe(
+      "https://example.com/docs?a=1",
+    );
+
+    const ranked = rankAndDedupeResults(
+      [
+        {
+          title: "Random painting",
+          url: "https://artic.edu/artworks/1",
+          content: "TypeScript artwork",
+          engines: ["artic"],
+          score: 5,
+        },
+        {
+          title: "TypeScript in 5 minutes",
+          url: "https://typescriptlang.org/docs/handbook/ts-in-5-min/",
+          content: "Generic intro guide",
+          engines: ["doc catalog"],
+          score: 2,
+        },
+        {
+          title: "TypeScript 5.8 Release Notes",
+          url: "https://typescriptlang.org/docs/handbook/release-notes/typescript-5-8.html?utm_source=test",
+          content: "Official TypeScript 5.8 release notes",
+          engines: ["mwmbl"],
+          score: 1,
+        },
+        {
+          title: "TypeScript 5.8 Release Notes",
+          url: "https://typescriptlang.org/docs/handbook/release-notes/typescript-5-8.html#overview",
+          content: "Duplicate hit with longer snippet content for merging",
+          engines: ["wikipedia"],
+          score: 2,
+        },
+      ],
+      "TypeScript 5.8 release notes",
+    );
+
+    expect(ranked).toHaveLength(3);
+    expect(ranked[0]?.url).toContain("typescript-5-8.html");
+    expect(ranked[0]?.engines).toEqual(["mwmbl", "wikipedia"]);
+    expect(ranked[0]?.content).toContain("longer snippet");
+    expect(ranked[ranked.length - 1]?.engines).toEqual(["artic"]);
+
+    // explicitEngines disables noise penalty
+    const kept = rankAndDedupeResults(
+      [
+        { title: "Art", url: "https://artic.edu/1", content: "art", engines: ["artic"], score: 10 },
+        { title: "Doc", url: "https://doc.example/1", content: "doc", engines: ["mdn"], score: 1 },
+      ],
+      "art",
+      { explicitEngines: true },
+    );
+    expect(kept[0]?.engines).toEqual(["artic"]);
+  });
+
+  it("extractReadableMarkdownFromHtml strips chrome and converts headings/code/lists", () => {
+    const html = `
+      <!doctype html>
+      <html lang="en">
+        <head>
+          <title>Node.js 22 &amp; LTS</title>
+          <meta name="description" content="Release summary for Node 22 Jod" />
+          <style>.x { color: red }</style>
+        </head>
+        <body>
+          <nav>Home | Docs</nav>
+          <article>
+            <h1>Node.js 22 (Jod)</h1>
+            <p>Entered LTS in <strong>October 2024</strong>.</p>
+            <ul><li>V8 12.4</li><li>Support until April 2027</li></ul>
+            <pre><code>node -v</code></pre>
+            <script>alert("xss")</script>
+          </article>
+          <footer>Copyright</footer>
+        </body>
+      </html>
+    `;
+    const out = extractReadableMarkdownFromHtml(html);
+    expect(out.title).toBe("Node.js 22 & LTS");
+    expect(out.description).toBe("Release summary for Node 22 Jod");
+    expect(out.language).toBe("en");
+    expect(out.markdown).toContain("# Node.js 22 (Jod)");
+    expect(out.markdown).toContain("- V8 12.4");
+    expect(out.markdown).toContain("node -v");
+    expect(out.markdown).not.toContain("alert");
+    expect(out.markdown).not.toContain("Copyright");
+    expect(out.markdown).not.toContain("Home | Docs");
+  });
+
+  it("fetchReadablePageFallback enforces SSRF blocks including redirect hops", async () => {
+    await expect(
+      fetchReadablePageFallback({ url: "http://127.0.0.1:8080/secret", maxChars: 100 }),
+    ).rejects.toThrow(InvalidSearchInputError);
+    await expect(
+      fetchReadablePageFallback({ url: "http://169.254.169.254/latest/meta-data", maxChars: 100 }),
+    ).rejects.toThrow(InvalidSearchInputError);
+    await expect(
+      fetchReadablePageFallback({ url: "https://internal.local/admin", maxChars: 100 }),
+    ).rejects.toThrow(InvalidSearchInputError);
+
+    const redirectFetch = vi.fn(async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://10.0.0.1/private" },
+      }),
+    );
+    await expect(
+      fetchReadablePageFallback({
+        url: "https://public.example/go",
+        maxChars: 100,
+        fetchImpl: redirectFetch,
+      }),
+    ).rejects.toThrow(InvalidSearchInputError);
+  });
+
+  it("createWebFetchTool automatically falls back only on proxy-unavailable /scrape error", async () => {
+    const proxyErr = new SearchRequestError(
+      "RustXNG /scrape is unavailable with HTTP/HTTPS proxy env vars configured (direct connections required for destination IP verification).",
+      { status: 502, retryable: false },
+    );
+    const fallbackFetch = vi.fn(async () =>
+      new Response("<title>Fallback Page</title><main><h1>Hello</h1><p>Readable body</p></main>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      }),
+    );
+
+    const tool = createWebFetchTool(
+      {
+        fetch: vi.fn(async () => {
+          throw proxyErr;
+        }),
+      },
+      { fallbackFetch, maxContentChars: 500 },
+    );
+
+    const ok = await tool.execute({ url: "https://docs.example.com/page" });
+    expect(ok.ok).toBe(true);
+    expect(ok.title).toBe("Fallback Page");
+    expect(ok.markdown).toContain("# Hello");
+    expect(fallbackFetch).toHaveBeenCalledTimes(1);
+
+    const disabled = createWebFetchTool(
+      {
+        fetch: vi.fn(async () => {
+          throw proxyErr;
+        }),
+      },
+      { fallbackFetch, proxyFallback: false },
+    );
+    const errOut = await disabled.execute({ url: "https://docs.example.com/page" });
+    expect(errOut.ok).toBe(false);
+    expect(fallbackFetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,6 +12,17 @@ export {
   type WebAgentToolsetOptions,
 } from "./toolset.js";
 export {
+  canonicalizeResultUrl,
+  rankAndDedupeResults,
+  type RankSearchResultsOptions,
+} from "./ranking.js";
+export {
+  extractReadableMarkdownFromHtml,
+  fetchReadablePageFallback,
+  isProxyUnavailableScrapeError,
+  type FallbackFetchOptions,
+} from "./html-fallback.js";
+export {
   buildWebSearchToolParameters,
   createWebSearchTool,
   truncateSnippet,

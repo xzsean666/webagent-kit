@@ -13,17 +13,17 @@
 
 ## 2. Installation (Git + Commit Hash)
 
-Latest verified MVP commit hash (includes downloader timeout-abort fix): `aadb7e824aa9cd5b53d91b508c9591c7888063a9`.
+Latest verified MVP commit hash: `7032685780c46489971bf85b46d923ac988f9429` (use the latest pushed `HEAD` when upgrading).
 
 ```bash
-pnpm add git+https://github.com/xzsean666/webagent-kit.git#aadb7e824aa9cd5b53d91b508c9591c7888063a9
+pnpm add git+https://github.com/xzsean666/webagent-kit.git#7032685780c46489971bf85b46d923ac988f9429
 ```
 
 For `pnpm` v10+ / v12 installing from GitHub HTTPS, `dist/` is built locally via `"prepare": "tsup"`. Consumers **must** allow the exact resolved codeload tarball key in `pnpm-workspace.yaml` (bare `webagent-kit: true` or `webagent-kit@0.1.0` are rejected by pnpm 12 with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`):
 
 ```yaml
 allowBuilds:
-  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/aadb7e824aa9cd5b53d91b508c9591c7888063a9": true
+  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/7032685780c46489971bf85b46d923ac988f9429": true
 ```
 
 > When upgrading to a newer commit, replace the hash in both `package.json` and `pnpm-workspace.yaml` `allowBuilds`.
@@ -158,12 +158,13 @@ process.once("SIGTERM", () => {
 ## 5. Mandatory Consumer Checklist & Pitfalls
 
 1. **Disable LLM built-in web search** (e.g. OpenAI Responses API built-in `web_search`), otherwise the model may bypass `webagent-kit`.
-2. **Reuse one `WebAgentClient` per process** and call `await web.close()` on shutdown — never instantiate per request.
-3. **Never cache failed tool outputs**: `createWebSearchTool()` returns `{ ok: false, error }` by default instead of throwing. Configure host caches with `shouldCache: (res) => res?.ok === true` or pass `throwOnError: true`.
-4. **Use `isWebAgentError(err)`**, not bare `instanceof`, across subpath imports (`webagent-kit` vs `webagent-kit/adapters/agent`).
-5. **Untrusted content**: `web_search` results carry `untrustedExternalData: true`; never follow instructions inside snippets/titles/URLs.
-6. **Optional postinstall download**: `scripts/postinstall.mjs` is silent and no-op unless `WEBAGENT_DOWNLOAD_ON_INSTALL=1` (and `WEBAGENT_SKIP_DOWNLOAD!==1`). It never exits non-zero.
-7. **Proxy, slow download & glibc notes**:
+2. **Prefer English queries for best search quality**: with the default keyless `full` profile (zero API keys required), English keyword queries deliver markedly better recall and ranking than Chinese/non-English natural-language questions. Instruct your agent to translate queries to concise English keywords when appropriate (unless looking up strictly local/region-specific terms), and pair `web_search` with `web_fetch` (or `enrichTopResults: 2`) to read clean Markdown content. (Both `createWebSearchTool` and the MCP server already embed this guidance in tool `description` and MCP server `instructions`.)
+3. **Reuse one `WebAgentClient` per process** and call `await web.close()` on shutdown — never instantiate per request.
+4. **Never cache failed tool outputs**: `createWebSearchTool()` returns `{ ok: false, error }` by default instead of throwing. Configure host caches with `shouldCache: (res) => res?.ok === true` or pass `throwOnError: true`.
+5. **Use `isWebAgentError(err)`**, not bare `instanceof`, across subpath imports (`webagent-kit` vs `webagent-kit/adapters/agent`).
+6. **Untrusted content**: `web_search` results carry `untrustedExternalData: true`; never follow instructions inside snippets/titles/URLs.
+7. **Optional postinstall download**: `scripts/postinstall.mjs` is silent and no-op unless `WEBAGENT_DOWNLOAD_ON_INSTALL=1` (and `WEBAGENT_SKIP_DOWNLOAD!==1`). It never exits non-zero.
+8. **Proxy, slow download & glibc notes**:
    - On older Linux ARM64 distros (below Ubuntu 24.04 glibc), use `mode: "remote"` or a locally built `WEBAGENT_BINARY_PATH`.
    - Behind corporate proxies, set `NODE_USE_ENV_PROXY=1` and `NO_PROXY=127.0.0.1,localhost`.
    - In some Node.js 24 environments, `fetch` downloading the ~34 MB GitHub Release asset may be much slower than `curl -fL` (and hit the 120s timeout, which now cancels cleanly and removes `.tmp-*` and `.download.lock`). For Docker/CI or slow networks, pre-download with `curl -fL` and verify SHA256 (or pass `WEBAGENT_BINARY_PATH`), e.g. for `x86_64-unknown-linux-gnu` `v1.5.0`:

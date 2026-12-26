@@ -16,7 +16,7 @@
 | TASK-009 | 实现本地 MCP stdio Server（`web_search` 与 stdout 纯净性保护） | Phase 5 | TASK-007, TASK-008 | 75m | DONE | [TASK-009.md](tasks/TASK-009.md) |
 | TASK-010 | 实现 `webagent-kit` CLI（`install`、`status`、`search`、`mcp`、`--version`） | Phase 5 | TASK-004, TASK-007, TASK-009 | 60m | DONE | [TASK-010.md](tasks/TASK-010.md) |
 | TASK-011 | 添加本地 Fake RustXNG 集成测试与跨平台边界覆盖 | Phase 6 | TASK-007, TASK-008, TASK-009, TASK-010 | 90m | DONE | [TASK-011.md](tasks/TASK-011.md) |
-| TASK-012 | 端到端验证 `pnpm add git+...#<commit-hash>` 消费工程与非模型内置 `web_search` | Phase 6 | TASK-011 | 60m | REVIEW | [TASK-012.md](tasks/TASK-012.md) |
+| TASK-012 | 端到端验证 `pnpm add git+...#<commit-hash>` 消费工程与非模型内置 `web_search` | Phase 6 | TASK-011 | 60m | DONE | [TASK-012.md](tasks/TASK-012.md) |
 | TASK-013 | 编写实测版 `docs/AI/SKILL.md` 并同步 `README.md` 与接入文档 | Phase 6 | TASK-012 | 45m | DONE | [TASK-013.md](tasks/TASK-013.md) |
 | TASK-014 | 添加可选/非阻塞 Binary 预装钩子与 GitHub Actions CI 基线 | Phase 6 | TASK-011 | 45m | DONE | [TASK-014.md](tasks/TASK-014.md) |
 | TASK-015 | （Post-MVP）扩展 `web_fetch` / `web_scrape` / `web_research` / `web_engine_status` 设计 | Post-MVP | TASK-013 | 60m | DONE | [TASK-015.md](tasks/TASK-015.md) |
@@ -49,6 +49,6 @@ flowchart LR
 ```
 
 ## Notes
-- `TASK-002` ~ `TASK-011`、`TASK-013`、`TASK-014`、`TASK-015` 均已实现并验证完成。
-- `TASK-012` 已完成路径 B（临时隔离消费工程 `pnpm add git+file://...#<hash>` 预演，覆盖 `allowBuilds`、`dist/` 构建、极简依赖、ESM/CJS、CLI、`createWebSearchTool` 与可选 peer 错误提示），状态置为 `REVIEW`，待用户确认执行 `git commit` + `git push` 至 `origin` 后完成路径 A（`git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>`）最终验收。
+- `TASK-001` ~ `TASK-015` 已全部完成（`DONE`）。
+- `TASK-012` 已完成真实 `pnpm add git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>` 消费工程 E2E、可选 peer `@modelcontextprotocol/sdk` 按需安装、`pnpm exec webagent-kit mcp` 实测及真实 `RustXNG v1.5.0` 本地搜索/MCP 冒烟验证。
 - `TASK-015` 属 Post-MVP 设计规划，设计稿已写入 `docs/AI/POST_MVP_DESIGN.md`，不阻塞 MVP 交付。

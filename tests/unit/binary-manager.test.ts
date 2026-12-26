@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -15,6 +15,7 @@ import {
   BinaryDownloadError,
   ChecksumMismatchError,
   InvalidConfigError,
+  TimeoutError,
 } from "../../src/utils/errors.js";
 import { detectPlatformTarget } from "../../src/utils/platform.js";
 
@@ -207,5 +208,32 @@ describe("BinaryManager", () => {
       manifest,
     });
     await expect(manager.ensureBinary()).rejects.toThrow(BinaryDownloadError);
+  });
+
+  it("aborts stalled download stream on timeout and cleans temp file and lock", async () => {
+    const stallServer = http.createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/octet-stream" });
+      res.write(Buffer.from("partial-bytes"));
+      // Intentionally hang without ending the response.
+    });
+    await new Promise<void>((resolve) =>
+      stallServer.listen(0, "127.0.0.1", resolve),
+    );
+    const addr = stallServer.address() as AddressInfo;
+    try {
+      const manager = new BinaryManager({
+        cacheDir: tmpDir,
+        downloadBaseUrl: `http://127.0.0.1:${addr.port}`,
+        requestTimeoutMs: 250,
+        manifest,
+      });
+      await expect(manager.ensureBinary()).rejects.toThrow(TimeoutError);
+      const dir = path.dirname(manager.getCachePath());
+      const files = await readdir(dir);
+      expect(files).toEqual([]);
+    } finally {
+      stallServer.closeAllConnections?.();
+      await new Promise<void>((resolve) => stallServer.close(() => resolve()));
+    }
   });
 });

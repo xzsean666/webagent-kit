@@ -37,15 +37,15 @@ npm install git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>
 因为 `webagent-kit` 不在 Git 中提交 `dist/`，而是通过 `"prepare": "tsup"` 在安装时本地编译：
 
 - 现代 `pnpm`（v10+ / v12）默认会拦截依赖生命周期脚本，未放行时会抛出 `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`。
-- 实测（`pnpm v12.29.0`）表明，消费项目 `pnpm-workspace.yaml` 的 `allowBuilds` **必须使用精确解析后的依赖 key**（仅写裸包名 `webagent-kit: true` 不会匹配）。典型格式如下：
+- 实测（`pnpm v12.29.0` 安装 `git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>`）表明，消费项目 `pnpm-workspace.yaml` 的 `allowBuilds` **必须使用精确的 codeload tarball URL key**（裸包名 `webagent-kit: true` 或 `webagent-kit@0.1.0` 均不会匹配）：
   ```yaml
   allowBuilds:
-    "webagent-kit@git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>": true
+    "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/<commit-hash>": true
   ```
-  > 若所在 `pnpm` 版本或锁文件将其解析为 codeload tarball URL（例如 `webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/<commit-hash>`），请直接复制 `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` 报错 `help:` 中给出的精确 key 放入 `allowBuilds`。
 - **每次升级 `<commit-hash>` 后**，同步更新 `allowBuilds` 中的精确 key，再执行 `pnpm install` 并确认 `node_modules/webagent-kit/dist/index.js` 存在。
 - `prepare` 仅执行 `tsup` 编译（纯离线、秒级完成），**不会**在安装阶段强行下载 ~34MB 的 RustXNG Binary，也**不会**启动后台进程。
 - 可选 `scripts/postinstall.mjs` 默认完全静默退出 `0`；仅在显式设置 `WEBAGENT_DOWNLOAD_ON_INSTALL=1`（且未设 `WEBAGENT_SKIP_DOWNLOAD=1`）时尝试非阻塞预下载。
+- 若使用 Node `fetch` 在部分网络/代理环境下下载 ~34MB GitHub Release 较慢或超时，可用 `curl -fL` 预下载到缓存目录或通过 `WEBAGENT_BINARY_PATH` 指定本地已校验二进制。
 
 ### Binary 预装（可选，适用于 Docker / 离线前构建）
 

@@ -63,4 +63,4 @@
 - 真实上游搜索引擎（外网访问）在 CI 或受限网络环境可能波动或限流，真机冒烟应作为人工核验项单独记录。
 
 ## Status
-REVIEW（已完成路径 B `git+file://` 隔离消费工程预演并回填 `pnpm v12` `allowBuilds` 实测细节；路径 A `git+https://...#<commit-hash>` 需待用户确认提交推送 `origin` 后执行。）
+DONE（已完成路径 A 真实 `pnpm add git+https://github.com/xzsean666/webagent-kit.git#7f6d8ad39bd723763f938d6fd7f1817a04d7fab1` 消费工程 E2E、MCP 可选 peer 按需安装、CLI 与真实 `RustXNG v1.5.0` 本地搜索/MCP 冒烟验证。）

@@ -16,14 +16,14 @@
 pnpm add git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>
 ```
 
-For `pnpm` v10+ / v12, `dist/` is built locally via `"prepare": "tsup"`. Consumers **must** allow the exact resolved Git package key in `pnpm-workspace.yaml` (bare package name `webagent-kit: true` is rejected by pnpm 12 with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`):
+For `pnpm` v10+ / v12 installing from GitHub HTTPS, `dist/` is built locally via `"prepare": "tsup"`. Consumers **must** allow the exact resolved codeload tarball key in `pnpm-workspace.yaml` (bare `webagent-kit: true` or `webagent-kit@0.1.0` are rejected by pnpm 12 with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`):
 
 ```yaml
 allowBuilds:
-  "webagent-kit@git+https://github.com/xzsean666/webagent-kit.git#<commit-hash>": true
+  "webagent-kit@https://codeload.github.com/xzsean666/webagent-kit/tar.gz/<commit-hash>": true
 ```
 
-> If your pnpm version resolves Git dependencies to a codeload tarball URL, copy the exact key printed in the `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED` help text into `allowBuilds`.
+> Verified with `pnpm v12.29.0`: installing `webagent-kit` pulls only `+2` packages (`webagent-kit` + `zod`). Installing `@modelcontextprotocol/sdk` adds ~`+92` transitive packages, keeping non-MCP consumers ultra-lean.
 
 Optional MCP peer dependency (only if using MCP):
 

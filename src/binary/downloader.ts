@@ -2,7 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { chmod, mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
 import { combineAbortSignals, createTimeoutSignal } from "../utils/abort.js";
 import { isLoopbackHost } from "../utils/config.js";
 import {
@@ -124,33 +123,66 @@ export async function downloadAndVerifyBinary(
     const streamDone = new Promise<void>((resolve, reject) => {
       fileStream.once("finish", resolve);
       fileStream.once("error", reject);
+      fileStream.once("close", resolve);
     });
+
+    const onAbortDestroy = () => {
+      fileStream.destroy(
+        combined.signal.reason instanceof Error
+          ? combined.signal.reason
+          : new Error("Download aborted"),
+      );
+    };
+    combined.signal.addEventListener("abort", onAbortDestroy, { once: true });
 
     try {
       if (response.body) {
-        const nodeStream = Readable.fromWeb(
-          response.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>,
-        );
-        for await (const chunk of nodeStream) {
+        const reader = response.body.getReader();
+        let onReaderAbort: (() => void) | undefined;
+        const abortPromise = new Promise<never>((_resolve, reject) => {
           if (combined.signal.aborted) {
-            throw combined.signal.reason ?? new Error("Download aborted");
+            reject(combined.signal.reason ?? new Error("Download aborted"));
+            return;
           }
-          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          hash.update(buf);
-          if (!fileStream.write(buf)) {
-            await new Promise<void>((resolve, reject) => {
-              const onDrain = () => {
-                fileStream.off("error", onErr);
-                resolve();
-              };
-              const onErr = (err: Error) => {
-                fileStream.off("drain", onDrain);
-                reject(err);
-              };
-              fileStream.once("drain", onDrain);
-              fileStream.once("error", onErr);
-            });
+          onReaderAbort = () =>
+            reject(combined.signal.reason ?? new Error("Download aborted"));
+          combined.signal.addEventListener("abort", onReaderAbort, {
+            once: true,
+          });
+        });
+        try {
+          while (true) {
+            const { done, value } = await Promise.race([
+              reader.read(),
+              abortPromise,
+            ]);
+            if (done) break;
+            if (value && value.byteLength > 0) {
+              hash.update(value);
+              if (!fileStream.write(value)) {
+                await new Promise<void>((resolve, reject) => {
+                  const onDrain = () => {
+                    fileStream.off("error", onErr);
+                    resolve();
+                  };
+                  const onErr = (err: Error) => {
+                    fileStream.off("drain", onDrain);
+                    reject(err);
+                  };
+                  fileStream.once("drain", onDrain);
+                  fileStream.once("error", onErr);
+                });
+              }
+            }
           }
+        } finally {
+          if (onReaderAbort) {
+            combined.signal.removeEventListener("abort", onReaderAbort);
+          }
+          if (combined.signal.aborted) {
+            void reader.cancel().catch(() => {});
+          }
+          reader.releaseLock();
         }
       } else {
         const buf = Buffer.from(await response.arrayBuffer());
@@ -163,6 +195,8 @@ export async function downloadAndVerifyBinary(
       fileStream.destroy();
       await streamDone.catch(() => {});
       throw err;
+    } finally {
+      combined.signal.removeEventListener("abort", onAbortDestroy);
     }
 
     const actualSha256 = hash.digest("hex").toLowerCase();

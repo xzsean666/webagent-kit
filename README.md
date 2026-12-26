@@ -2,7 +2,7 @@
 
 > 基于 RustXNG 的 Node.js / TypeScript Web Search SDK，让任意 AI Agent 通过 `pnpm add git+...#<commit-hash>` 获得独立、可复现的本地/远程 `web_search` 与 MCP 能力，而无需依赖模型自带的联网搜索。
 
-> **当前状态**：MVP 代码、单元/集成测试、`docs/AI/SKILL.md`、可选非阻塞 `postinstall` 与 CI 已完成并通过验证；隔离消费工程 `git+file://` 预演已通过（待用户确认提交并推送至 `origin` 后完成最终 `git+https://...#<commit-hash>` 实测）。
+> **当前状态**：MVP 已全部完成并通过完整验证（离线单测/集成测试 65/65、真实 `pnpm add git+https://...#<commit-hash>` 消费工程 E2E、以及真实 `RustXNG v1.5.0` 本地搜索与 MCP stdio 冒烟测试均已通过）。
 
 ## 核心特性
 

@@ -7,6 +7,7 @@
 `webagent-kit` is a lightweight, framework-agnostic Node.js (`>=20.0.0`) / TypeScript Web Search SDK backed by official upstream **RustXNG** (`v1.5.0` pinned, `AGPL-3.0-or-later`, executed as a loopback external child process — never forked or committed).
 
 - **Replaces model built-in web search** with a deterministic, auditable `web_search` tool or MCP stdio server.
+- **Web search + full Markdown fetch**: exposes `web_search` (with optional `engines`, `categories`, and `enrichTopResults`) and `web_fetch` (clean Markdown/PDF extraction via RustXNG `/scrape`), both marking `untrustedExternalData: true`.
 - **Minimal dependency footprint**: `zod` (`^3.25.0`) is the sole runtime dependency. `@modelcontextprotocol/sdk` is an **optional `peerDependency`** (only needed when using `webagent-kit/adapters/mcp` or `webagent-kit mcp`).
 - **Node.js runtime only**: uses `node:child_process`, `node:fs/promises`, `node:net`, `node:crypto` — never import into Edge / Cloudflare Workers bundles.
 
@@ -45,17 +46,19 @@ pnpm add @modelcontextprotocol/sdk
 - Types: `WebAgentMode`, `RustXngProfile`, `RustXngSearchMode`, `ClientLifecycleState`, `LibcFlavor`, `WebAgentLogger`, `WebAgentClientOptions`, `ResolvedConfig`, `PlatformTarget`, `BinaryInfo`, `RustXngReleaseAsset`, `RustXngReleaseManifest`, `RuntimeInfo`, `HealthStatus`, `ClientStatus`, `SearchOptions`, `SearchResult`, `SearchResponse`, `WebAgentClientDependencies`, `BinaryManagerOptions`, `EnsureBinaryOptions`, `RuntimeManagerOptions`, `RuntimeStartOptions`, `RuntimeExitEvent`, `SearchClientOptions`, `SearchCallOptions`, `HealthCallOptions`, `CacheDirOptions`, `PlatformDetectOptions`, `CombinedAbortSignal`, `LogLevel`, `WebAgentErrorOptions`
 
 ### `webagent-kit/adapters/agent` (`dist/adapters/agent.d.ts`)
-- Functions: `createWebSearchTool`, `toOpenAIFunctionTool`, `toAnthropicTool`, `buildWebSearchToolParameters`, `truncateSnippet`
-- Types: `AgentToolDefinition`, `AgentToolExecutionContext`, `SearchCapableClient`, `WebSearchToolOptions`, `WebSearchToolOutput`, `WebSearchToolResultItem`, `OpenAIFunctionTool`, `AnthropicTool`
+- Functions: `createWebSearchTool`, `createWebFetchTool`, `toOpenAIFunctionTool`, `toAnthropicTool`, `buildWebSearchToolParameters`, `buildWebFetchToolParameters`, `truncateSnippet`
+- Types: `AgentToolDefinition`, `AgentToolExecutionContext`, `SearchCapableClient`, `FetchCapableClient`, `WebSearchToolOptions`, `WebSearchToolOutput`, `WebSearchToolResultItem`, `WebFetchToolDefinition`, `WebFetchToolOptions`, `WebFetchToolOutput`, `OpenAIFunctionTool`, `AnthropicTool`
 
 ### `webagent-kit/adapters/mcp` (`dist/adapters/mcp.d.ts`)
-- Functions: `createMcpServer` (async, returns `Promise<McpServerLike>`), `runMcpStdioServer`
+- Functions: `createMcpServer` (async, returns `Promise<McpServerLike>`, exposes `web_search` and `web_fetch` when client implements `fetch()`), `runMcpStdioServer`
+- Options: `restrictFetchToSearchResults: true` restricts `web_fetch` to URLs returned by `web_search` in the same session.
 - Types: `ClosableSearchClient`, `McpServerLike`, `McpServerOptions`
 
 ### CLI (`webagent-kit` bin -> `dist/cli.js`)
 - `webagent-kit install [--force] [--json]`
 - `webagent-kit status [--json] [--remote URL]`
 - `webagent-kit search <query> [--max N] [--lang CODE] [--remote URL] [--profile NAME] [--json]`
+- `webagent-kit fetch <url> [--max-chars N] [--remote URL] [--profile NAME] [--json]`
 - `webagent-kit mcp [--profile NAME] [--remote URL]`
 - `webagent-kit --help` / `--version`
 - Exit codes: `0` ok, `1` runtime/network/verification error, `2` usage error.
@@ -96,20 +99,32 @@ try {
 import { WebAgentClient } from "webagent-kit";
 import {
   createWebSearchTool,
+  createWebFetchTool,
   toOpenAIFunctionTool,
   toAnthropicTool,
 } from "webagent-kit/adapters/agent";
 
-const web = new WebAgentClient({ defaultTimeoutMs: 15_000 });
+// For production Chinese / news quality, pass profile: "full" and set one of:
+// EXA_API_KEY / DEEPSEEK_API_KEY / PERPLEXITY_API_KEY / LINKUP_API_KEY / CONTEXT_DEV_API_KEY
+// See docs/RUSTXNG_PRODUCTION.md
+const web = new WebAgentClient({ defaultTimeoutMs: 20_000 });
 const webSearchTool = createWebSearchTool(web, {
   name: "web_search",
   defaultMaxResults: 5,
   maxAllowedResults: 10,
   maxSnippetChars: 500,
+  // Optional: enrich top 2 hits with extracted Markdown content via /scrape
+  enrichTopResults: 2,
+  enrichMaxChars: 2_000,
+});
+const webFetchTool = createWebFetchTool(web, {
+  name: "web_fetch",
+  maxContentChars: 8_000,
 });
 
 // 1. ai-session (structural ToolSpec match, zero hard dependency)
 // aiClient.tools.add(webSearchTool, "webagent-kit");
+// aiClient.tools.add(webFetchTool, "webagent-kit");
 
 // 2. OpenAI / Anthropic tool schema formatting
 const openAITool = toOpenAIFunctionTool(webSearchTool);
@@ -172,6 +187,7 @@ process.once("SIGTERM", () => {
 
 ## 7. Verified Test Baseline
 
-- **Unit + Offline Integration**: `pnpm run typecheck && pnpm run build && pnpm test` — 16 test files / 65 tests passed (includes stalled-stream abort cleanup test).
-- **Consumer E2E (`pnpm v12.29.0`, `git+https://`)**: Verified minimal `+2` dependency install, `prepare` build of `dist/`, ESM/CJS across all 3 entrypoints, CLI (`--help`, `--version`, `status --json`), `createWebSearchTool`, cross-subpath `isWebAgentError`, missing optional peer `INVALID_CONFIG` error, and on-demand `@modelcontextprotocol/sdk` install (`+92` packages) + `pnpm exec webagent-kit mcp`.
-- **Live `RustXNG v1.5.0` Smoke**: Verified exact SHA256 match, CLI `search --json`, `WebAgentClient` + `createWebSearchTool`, local-mode MCP stdio (`tools/list` + `tools/call("web_search")`), and zero orphan `rustxng` processes after shutdown.
+- **Unit + Offline Integration**: `pnpm run typecheck && pnpm run build && pnpm test` — 16 test files / 71 tests passed (includes `/scrape`, `web_fetch` allowlist, `enrichTopResults` graceful fallback, MCP `web_fetch` + `restrictFetchToSearchResults`, CLI `fetch`, and stalled-stream abort cleanup).
+- **Consumer E2E (`pnpm v12.29.0`, `git+https://`)**: Verified minimal `+2` dependency install, `prepare` build of `dist/`, ESM/CJS across all 3 entrypoints, CLI, `createWebSearchTool`, cross-subpath `isWebAgentError`, missing optional peer `INVALID_CONFIG` error, and on-demand `@modelcontextprotocol/sdk` install (`+92` packages) + `pnpm exec webagent-kit mcp`.
+- **Live `RustXNG v1.5.0` Smoke**: Verified exact SHA256 match, CLI `search --json` & `fetch`, `WebAgentClient` + `createWebSearchTool` (`enrichTopResults: 2`) & `createWebFetchTool`, proxy-mode actionable `502` error, local-mode MCP stdio, and zero orphan `rustxng` processes after shutdown.
+- **Production Search Quality Guide**: See `docs/RUSTXNG_PRODUCTION.md` for `profile: "full"` BYOK providers (`EXA_API_KEY`, `DEEPSEEK_API_KEY`, `PERPLEXITY_API_KEY`, `LINKUP_API_KEY`, `CONTEXT_DEV_API_KEY`) and `[fetch] provider = "deepseek"` behind proxies.

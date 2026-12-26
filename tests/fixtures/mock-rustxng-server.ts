@@ -72,6 +72,24 @@ export async function startMockRustXngServer(): Promise<MockRustXngServer> {
       );
       return;
     }
+    if (url.pathname === "/scrape") {
+      const targetUrl = url.searchParams.get("url") ?? "";
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          url: targetUrl,
+          status: "ok",
+          title: "Mock Page Title",
+          description: "Mock extracted markdown page",
+          language: "en",
+          markdown: `# Mock Page\n\nFull markdown content for ${targetUrl}`,
+          digest: "sha256:mock",
+          truncated: false,
+          elapsed_ms: 42,
+        }),
+      );
+      return;
+    }
 
     res.writeHead(404, { "content-type": "text/plain" });
     res.end("not found");

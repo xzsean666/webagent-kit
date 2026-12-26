@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type {
+  FetchOptions,
+  FetchResponse,
   RustXngSearchMode,
   SearchOptions,
   SearchResponse,
@@ -11,6 +13,7 @@ import {
 
 export interface SearchCapableClient {
   search(input: SearchOptions): Promise<SearchResponse>;
+  fetch?(input: FetchOptions): Promise<FetchResponse>;
 }
 
 export interface AgentToolExecutionContext {
@@ -25,6 +28,10 @@ export interface WebSearchToolResultItem {
   snippet: string;
   engines: string[];
   score?: number;
+  /** Extracted Markdown content when enrichTopResults fetched this page. */
+  content?: string;
+  /** True when content was enriched via RustXNG /scrape. */
+  fetched?: boolean;
 }
 
 export interface WebSearchToolOutput {
@@ -75,6 +82,20 @@ export interface WebSearchToolOptions {
   defaultMode?: RustXngSearchMode;
   /** Optional default request timeout override in ms. */
   defaultTimeoutMs?: number;
+  /** Optional default engine names (e.g. ["github", "stack overflow", "mdn", "arxiv"]). */
+  defaultEngines?: string[];
+  /** Optional default categories. */
+  defaultCategories?: string[];
+  /**
+   * Automatically enrich the top N results with extracted Markdown content
+   * via RustXNG /scrape (gracefully falls back to snippet on error/timeout).
+   * Default: 0 (disabled).
+   */
+  enrichTopResults?: number;
+  /** Max Markdown characters kept per enriched result. Default: 2000. */
+  enrichMaxChars?: number;
+  /** Callback invoked with URLs returned by each search (e.g. to populate web_fetch allowlist). */
+  onResultUrls?: (urls: string[]) => void;
 }
 
 const DEFAULT_TOOL_NAME = "web_search";
@@ -136,6 +157,17 @@ export function buildWebSearchToolParameters(
         items: { type: "string" },
         description: "Optional list of domains to exclude from results.",
       },
+      engines: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          'Optional RustXNG engines (e.g. ["github", "stack overflow", "mdn", "arxiv", "npm", "hackernews", "wikipedia"]).',
+      },
+      categories: {
+        type: "array",
+        items: { type: "string" },
+        description: 'Optional RustXNG categories (e.g. ["general", "it", "science"]).',
+      },
       page: {
         type: "integer",
         minimum: 1,
@@ -155,6 +187,8 @@ function buildArgsSchema(maxAllowedResults: number) {
       timeRange: z.enum(["day", "week", "month", "year"]).optional(),
       includeDomains: z.array(z.string().trim().min(1)).optional(),
       excludeDomains: z.array(z.string().trim().min(1)).optional(),
+      engines: z.array(z.string().trim().min(1)).optional(),
+      categories: z.array(z.string().trim().min(1)).optional(),
       page: z.number().int().min(1).max(10).optional(),
     })
     .strict();
@@ -172,6 +206,8 @@ export function createWebSearchTool(
     maxAllowedResults,
   );
   const maxSnippetChars = options.maxSnippetChars ?? DEFAULT_MAX_SNIPPET_CHARS;
+  const enrichTopResults = Math.max(0, options.enrichTopResults ?? 0);
+  const enrichMaxChars = options.enrichMaxChars ?? 2_000;
   const throwOnError = options.throwOnError ?? false;
 
   const argsSchema = buildArgsSchema(maxAllowedResults);
@@ -224,6 +260,12 @@ export function createWebSearchTool(
                   data.excludeDomains ?? options.defaultExcludeDomains,
               }
             : {}),
+          ...(data.engines ?? options.defaultEngines
+            ? { engines: data.engines ?? options.defaultEngines }
+            : {}),
+          ...(data.categories ?? options.defaultCategories
+            ? { categories: data.categories ?? options.defaultCategories }
+            : {}),
           ...(options.defaultMode !== undefined
             ? { mode: options.defaultMode }
             : {}),
@@ -243,6 +285,42 @@ export function createWebSearchTool(
             engines: [...item.engines],
             ...(item.score !== undefined ? { score: item.score } : {}),
           }));
+
+        if (options.onResultUrls && results.length > 0) {
+          options.onResultUrls(results.map((r) => r.url));
+        }
+
+        if (
+          enrichTopResults > 0 &&
+          typeof client.fetch === "function" &&
+          results.length > 0
+        ) {
+          const targets = results.slice(0, enrichTopResults);
+          await Promise.all(
+            targets.map(async (item) => {
+              try {
+                const fetched = await client.fetch!({
+                  url: item.url,
+                  formats: ["markdown"],
+                  maxChars: enrichMaxChars,
+                  ...(options.defaultTimeoutMs !== undefined
+                    ? { timeoutMs: Math.min(options.defaultTimeoutMs, 8_000) }
+                    : { timeoutMs: 8_000 }),
+                  ...(context?.signal !== undefined
+                    ? { signal: context.signal }
+                    : {}),
+                });
+                const md = fetched.markdown?.trim();
+                if (md) {
+                  item.content = truncateSnippet(md, enrichMaxChars);
+                  item.fetched = true;
+                }
+              } catch {
+                // Gracefully degrade to search snippet if /scrape fails or times out.
+              }
+            }),
+          );
+        }
 
         return {
           ok: true,

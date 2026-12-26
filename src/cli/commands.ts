@@ -179,6 +179,37 @@ export async function runCli(options: RunCliOptions = {}): Promise<number> {
       }
     }
 
+    if (cmd.kind === "fetch") {
+      const client = new WebAgentClient({
+        ...(cmd.remote ? { mode: "remote" as const, baseUrl: cmd.remote } : {}),
+        ...(cmd.profile ? { profile: cmd.profile } : {}),
+        logger: createStderrLogger("[webagent-kit]"),
+      });
+      const onSig = () => {
+        void client.close().finally(() => process.exit(130));
+      };
+      process.once("SIGINT", onSig);
+      process.once("SIGTERM", onSig);
+      try {
+        const res = await client.fetch({
+          url: cmd.url,
+          formats: ["markdown"],
+          ...(cmd.maxChars !== undefined ? { maxChars: cmd.maxChars } : {}),
+        });
+        if (cmd.json) {
+          writeOut(`${JSON.stringify(res, null, 2)}\n`);
+        } else {
+          if (res.title) writeOut(`# ${res.title}\n`);
+          writeOut(`URL: ${res.url}\n\n${res.markdown ?? ""}\n`);
+        }
+        return 0;
+      } finally {
+        process.off("SIGINT", onSig);
+        process.off("SIGTERM", onSig);
+        await client.close();
+      }
+    }
+
     if (cmd.kind === "mcp") {
       const client = new WebAgentClient({
         ...(cmd.remote ? { mode: "remote" as const, baseUrl: cmd.remote } : {}),

@@ -4,6 +4,8 @@ import { RuntimeManager } from "../runtime/manager.js";
 import type {
   ClientLifecycleState,
   ClientStatus,
+  FetchOptions,
+  FetchResponse,
   HealthStatus,
   ResolvedConfig,
   RuntimeInfo,
@@ -219,6 +221,44 @@ export class WebAgentClient {
     }
 
     throw new SearchRequestError("Search failed after restart retry.");
+  }
+
+  async fetch(input: FetchOptions): Promise<FetchResponse> {
+    this.assertNotClosed();
+    const maxAttempts = this.config.mode === "local" ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const info = await this.ensureReady({ signal: input.signal });
+      this.assertNotClosed();
+
+      try {
+        return await this.searchClient.fetch(info.baseUrl, input, {
+          signal: this.closeController.signal,
+        });
+      } catch (err) {
+        if (this.state === "closed" || this.state === "stopping") {
+          throw new ClientClosedError(undefined, { cause: err });
+        }
+
+        const shouldRestartOnce =
+          this.config.mode === "local" &&
+          attempt < maxAttempts &&
+          isWebAgentError(err) &&
+          err.code === "SEARCH_REQUEST_FAILED" &&
+          err.retryable &&
+          !this.runtimeManager?.isRunning() &&
+          !input.signal?.aborted;
+
+        if (shouldRestartOnce) {
+          this.state = "idle";
+          this.runtimeInfo = undefined;
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw new SearchRequestError("Fetch failed after restart retry.");
   }
 
   async health(options: { signal?: AbortSignal } = {}): Promise<HealthStatus> {

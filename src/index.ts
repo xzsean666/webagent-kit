@@ -7,10 +7,13 @@ export {
 
 export {
   SearchClient,
+  fetchFormatSchema,
+  fetchOptionsSchema,
   joinEndpointUrl,
   parseRetryAfterMs,
   readBodyTextWithLimit,
   rustxngReadyzSchema,
+  rustxngScrapeResponseSchema,
   rustxngSearchResponseSchema,
   searchOptionsSchema,
   type HealthCallOptions,
@@ -81,6 +84,9 @@ export type {
   BinaryInfo,
   ClientLifecycleState,
   ClientStatus,
+  FetchFormat,
+  FetchOptions,
+  FetchResponse,
   HealthStatus,
   LibcFlavor,
   PlatformTarget,

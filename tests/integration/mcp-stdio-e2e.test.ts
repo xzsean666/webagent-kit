@@ -36,7 +36,7 @@ describe("MCP stdio E2E (real child process)", () => {
     try {
       await client.connect(transport);
       const list = await client.listTools();
-      expect(list.tools.map((t) => t.name)).toEqual(["web_search"]);
+      expect(list.tools.map((t) => t.name)).toEqual(["web_search", "web_fetch"]);
 
       const res = await client.callTool({
         name: "web_search",
@@ -49,6 +49,18 @@ describe("MCP stdio E2E (real child process)", () => {
       expect(payload.ok).toBe(true);
       expect(payload.untrustedExternalData).toBe(true);
       expect(payload.results[0].title).toBe("Mock Result for stdio-test");
+
+      const fetchRes = await client.callTool({
+        name: "web_fetch",
+        arguments: { url: "https://example.org/doc", maxChars: 500 },
+      });
+      expect(fetchRes.isError).toBe(false);
+      const fetchPayload = JSON.parse(
+        (fetchRes.content as Array<{ text: string }>)[0]!.text,
+      );
+      expect(fetchPayload.ok).toBe(true);
+      expect(fetchPayload.untrustedExternalData).toBe(true);
+      expect(fetchPayload.markdown).toContain("Full markdown content");
 
       const bad = await client.callTool({
         name: "web_search",

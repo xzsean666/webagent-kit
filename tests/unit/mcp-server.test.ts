@@ -71,4 +71,70 @@ describe("MCP server adapter", () => {
       await server.close();
     }
   });
+
+  it("exposes web_fetch and enforces restrictFetchToSearchResults when enabled", async () => {
+    const mockClient = {
+      search: vi.fn(async () => ({
+        query: "docs",
+        results: [
+          {
+            title: "Docs",
+            url: "https://docs.example/page",
+            content: "short",
+            engines: ["mdn"],
+          },
+        ],
+        suggestions: [],
+        unresponsiveEngines: [],
+        elapsedMs: 5,
+      })),
+      fetch: vi.fn(async ({ url }) => ({
+        url,
+        status: "ok",
+        title: "Docs Full",
+        markdown: "# Full Docs",
+        truncated: false,
+        elapsedMs: 12,
+      })),
+    };
+
+    const server = await createMcpServer(mockClient, {
+      restrictFetchToSearchResults: true,
+    });
+    const client = new Client({ name: "test-mcp-fetch", version: "0.0.1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    try {
+      const list = await client.listTools();
+      expect(list.tools.map((t) => t.name)).toEqual(["web_search", "web_fetch"]);
+
+      const denied = await client.callTool({
+        name: "web_fetch",
+        arguments: { url: "https://unseen.example" },
+      });
+      expect(denied.isError).toBe(true);
+
+      await client.callTool({
+        name: "web_search",
+        arguments: { query: "docs" },
+      });
+
+      const ok = await client.callTool({
+        name: "web_fetch",
+        arguments: { url: "https://docs.example/page" },
+      });
+      expect(ok.isError).toBe(false);
+      const payload = JSON.parse(
+        (ok.content as Array<{ text: string }>)[0]!.text,
+      );
+      expect(payload.markdown).toBe("# Full Docs");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
 });

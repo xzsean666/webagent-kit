@@ -15,3 +15,11 @@ export {
   type WebSearchToolOutput,
   type WebSearchToolResultItem,
 } from "./web-search-tool.js";
+export {
+  buildWebFetchToolParameters,
+  createWebFetchTool,
+  type FetchCapableClient,
+  type WebFetchToolDefinition,
+  type WebFetchToolOptions,
+  type WebFetchToolOutput,
+} from "./web-fetch-tool.js";

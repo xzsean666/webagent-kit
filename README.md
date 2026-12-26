@@ -2,7 +2,7 @@
 
 > 基于 RustXNG 的 Node.js / TypeScript Web Search SDK，让任意 AI Agent 通过 `pnpm add git+...#<commit-hash>` 获得独立、可复现的本地/远程 `web_search` 与 MCP 能力，而无需依赖模型自带的联网搜索。
 
-> **当前状态**：MVP 已全部完成并通过完整验证（离线单测/集成测试 65/65、真实 `pnpm add git+https://...#<commit-hash>` 消费工程 E2E、以及真实 `RustXNG v1.5.0` 本地搜索与 MCP stdio 冒烟测试均已通过）。
+> **当前状态**：已支持 `web_search` + `web_fetch`（Markdown/PDF 正文抓取）+ `enrichTopResults` 自动正文富化；71/71 离线测试、真实 `git+https://` 消费工程 E2E、以及真实 `RustXNG v1.5.0` 搜索/正文抓取/MCP stdio 冒烟测试全部通过。生产级 BYOK 搜索源配置见 [docs/RUSTXNG_PRODUCTION.md](docs/RUSTXNG_PRODUCTION.md)。
 
 ## 核心特性
 
@@ -81,6 +81,7 @@ npx webagent-kit mcp
 | [docs/AI/DECISIONS.md](docs/AI/DECISIONS.md) | 关键架构决策记录（ADR-001 ~ ADR-012） |
 | [docs/AI/TASK_INDEX.md](docs/AI/TASK_INDEX.md) | 任务索引与依赖顺序（TASK-001 ~ TASK-015） |
 | [docs/AI/SKILL.md](docs/AI/SKILL.md) | 面向其他项目 AI Agent 的实测接入 Skill 文档 |
+| [docs/RUSTXNG_PRODUCTION.md](docs/RUSTXNG_PRODUCTION.md) | 生产级 BYOK 搜索源（`full` profile）与代理环境 `/scrape` 配置指南 |
 | [docs/AI/POST_MVP_DESIGN.md](docs/AI/POST_MVP_DESIGN.md) | Post-MVP 扩展设计（`web_fetch` / `web_engine_status` / 缓存等） |
 | [docs/AI/SESSION_STATE.md](docs/AI/SESSION_STATE.md) | 当前开发进度与交接状态 |
 

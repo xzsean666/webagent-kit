@@ -204,3 +204,37 @@ export interface SearchResponse {
   /** Raw upstream JSON (omitted from Agent Tool / MCP compact output). */
   raw?: unknown;
 }
+
+export type FetchFormat = "markdown" | "links" | "records" | "raw" | "chunks";
+
+export interface FetchOptions {
+  /** Target absolute http(s) URL to read via RustXNG /scrape. */
+  url: string;
+  /** Output formats requested from RustXNG. Default: ["markdown"]. */
+  formats?: FetchFormat[];
+  /** Character limit for markdown/raw content (default 8000; 0 = upstream cap). */
+  maxChars?: number;
+  /** Request timeout override in ms. */
+  timeoutMs?: number;
+  /** Caller cancellation signal. */
+  signal?: AbortSignal;
+}
+
+export interface FetchResponse {
+  url: string;
+  status: string;
+  title?: string;
+  description?: string;
+  canonical?: string;
+  language?: string;
+  markdown?: string;
+  links?: string[];
+  records?: unknown[];
+  chunks?: unknown[];
+  rawContent?: string;
+  digest?: string;
+  truncated: boolean;
+  fetchedAt?: string;
+  elapsedMs: number;
+  raw?: unknown;
+}

@@ -241,3 +241,82 @@ describe("SearchClient.search", () => {
     });
   });
 });
+
+describe("SearchClient.fetch", () => {
+  it("requests /scrape with formats and max_chars and normalizes markdown payload", async () => {
+    let capturedUrl = "";
+    const client = new SearchClient({
+      fetch: vi.fn(async (url: string | URL | Request) => {
+        capturedUrl = String(url);
+        return jsonResponse({
+          url: "https://example.com/guide",
+          status: "ok",
+          title: "Guide",
+          description: "A guide",
+          language: "en",
+          markdown: "# Guide\n\nHello world",
+          digest: "sha256:abc",
+          truncated: true,
+          elapsed_ms: 120,
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    const res = await client.fetch("https://proxy.example.com/api", {
+      url: "https://example.com/guide",
+      formats: ["markdown", "links"],
+      maxChars: 4000,
+    });
+
+    const parsed = new URL(capturedUrl);
+    expect(parsed.origin + parsed.pathname).toBe("https://proxy.example.com/api/scrape");
+    expect(parsed.searchParams.get("url")).toBe("https://example.com/guide");
+    expect(parsed.searchParams.get("formats")).toBe("markdown,links");
+    expect(parsed.searchParams.get("max_chars")).toBe("4000");
+
+    expect(res.title).toBe("Guide");
+    expect(res.markdown).toBe("# Guide\n\nHello world");
+    expect(res.truncated).toBe(true);
+    expect(res.elapsedMs).toBe(120);
+  });
+
+  it("rejects non-http(s) and credentialed URLs", async () => {
+    const client = new SearchClient({ fetch: vi.fn() as unknown as typeof fetch });
+    await expect(
+      client.fetch("http://127.0.0.1:9", { url: "file:///etc/passwd" }),
+    ).rejects.toThrow(InvalidSearchInputError);
+    await expect(
+      client.fetch("http://127.0.0.1:9", { url: "https://user:pass@example.com" }),
+    ).rejects.toThrow(InvalidSearchInputError);
+  });
+
+  it("surfaces actionable proxy and timeout errors from /scrape", async () => {
+    const proxyClient = new SearchClient({
+      fetch: vi.fn(async () =>
+        jsonResponse(
+          {
+            error: "page reads are unavailable with configured proxies: destination validation requires direct connections",
+            error_kind: "fetch",
+          },
+          502,
+        ),
+      ) as unknown as typeof fetch,
+    });
+    await expect(
+      proxyClient.fetch("http://127.0.0.1:9", { url: "https://example.com" }),
+    ).rejects.toMatchObject({
+      code: "SEARCH_REQUEST_FAILED",
+      status: 502,
+      retryable: false,
+    });
+
+    const timeoutClient = new SearchClient({
+      fetch: vi.fn(async () =>
+        jsonResponse({ error: "the page took too long to load", error_kind: "timeout" }, 502),
+      ) as unknown as typeof fetch,
+    });
+    await expect(
+      timeoutClient.fetch("http://127.0.0.1:9", { url: "https://example.com" }),
+    ).rejects.toThrow(TimeoutError);
+  });
+});

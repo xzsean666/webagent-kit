@@ -62,3 +62,59 @@ export const rustxngReadyzSchema = z
     reasons: z.array(z.string()).optional(),
   })
   .passthrough();
+
+export const fetchFormatSchema = z.enum([
+  "markdown",
+  "links",
+  "records",
+  "raw",
+  "chunks",
+]);
+
+export const fetchOptionsSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .min(1, "url must not be empty")
+    .max(4096)
+    .refine(
+      (value) => {
+        try {
+          const parsed = new URL(value);
+          if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+            return false;
+          }
+          if (parsed.username || parsed.password) {
+            return false;
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { message: "url must be a valid http(s) URL without embedded credentials" },
+    ),
+  formats: z.array(fetchFormatSchema).min(1).max(5).optional(),
+  maxChars: z.number().int().min(0).max(200_000).optional(),
+  timeoutMs: z.number().int().positive().max(300_000).optional(),
+});
+
+export const rustxngScrapeResponseSchema = z
+  .object({
+    url: z.string(),
+    status: z.string().default("ok"),
+    title: z.string().optional(),
+    description: z.string().optional(),
+    canonical: z.string().optional(),
+    language: z.string().optional(),
+    markdown: z.string().optional(),
+    links: z.array(z.string()).optional(),
+    records: z.array(z.unknown()).optional(),
+    chunks: z.array(z.unknown()).optional(),
+    raw: z.string().optional(),
+    digest: z.string().optional(),
+    truncated: z.boolean().optional(),
+    fetched_at: z.string().optional(),
+    elapsed_ms: z.number().optional(),
+  })
+  .passthrough();

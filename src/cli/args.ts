@@ -15,6 +15,14 @@ export type ParsedCliCommand =
       json: boolean;
     }
   | {
+      kind: "fetch";
+      url: string;
+      maxChars?: number;
+      remote?: string;
+      profile?: RustXngProfile;
+      json: boolean;
+    }
+  | {
       kind: "mcp";
       profile?: RustXngProfile;
       remote?: string;
@@ -39,8 +47,11 @@ Commands:
   search <query> [--max N] [--lang CODE] [--remote URL] [--profile NAME] [--json]
       Execute a web search via RustXNG and exit cleanly.
 
+  fetch <url> [--max-chars N] [--remote URL] [--profile NAME] [--json]
+      Fetch a page (or PDF) via RustXNG /scrape and print clean Markdown.
+
   mcp [--profile NAME] [--remote URL]
-      Start the MCP stdio server exposing web_search (stdout reserved for JSON-RPC).
+      Start the MCP stdio server exposing web_search and web_fetch.
 
 Options:
   -h, --help      Show this help message.
@@ -160,6 +171,55 @@ export function parseCliArgs(argv: string[]): ParsedCliCommand {
       query,
       ...(maxResults !== undefined ? { maxResults } : {}),
       ...(language !== undefined ? { language } : {}),
+      ...(remote !== undefined ? { remote } : {}),
+      ...(profile !== undefined ? { profile } : {}),
+      json,
+    };
+  }
+
+  if (first === "fetch") {
+    let url: string | undefined;
+    let maxChars: number | undefined;
+    let remote: string | undefined;
+    let profile: RustXngProfile | undefined;
+    let json = false;
+
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i]!;
+      if (arg === "--json") {
+        json = true;
+      } else if (arg === "--max-chars") {
+        const raw = takeValue(rest, i, arg);
+        i++;
+        if (!/^\d+$/.test(raw)) {
+          throw new CliUsageError(`Invalid --max-chars value "${raw}". Expected integer >= 0.`);
+        }
+        maxChars = Number(raw);
+      } else if (arg === "--remote") {
+        remote = takeValue(rest, i, arg);
+        i++;
+      } else if (arg === "--profile") {
+        profile = parseProfile(takeValue(rest, i, arg));
+        i++;
+      } else if (arg === "--help" || arg === "-h") {
+        return { kind: "help" };
+      } else if (arg.startsWith("-")) {
+        throw new CliUsageError(`Unknown option for fetch: "${arg}".`);
+      } else if (!url) {
+        url = arg;
+      } else {
+        throw new CliUsageError(`Unexpected extra argument for fetch: "${arg}".`);
+      }
+    }
+
+    if (!url) {
+      throw new CliUsageError("fetch requires a <url> argument.");
+    }
+
+    return {
+      kind: "fetch",
+      url,
+      ...(maxChars !== undefined ? { maxChars } : {}),
       ...(remote !== undefined ? { remote } : {}),
       ...(profile !== undefined ? { profile } : {}),
       json,

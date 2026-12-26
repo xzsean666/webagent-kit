@@ -29,11 +29,23 @@ describe("CLI args parser", () => {
       kind: "mcp",
       profile: "full",
     });
+    expect(
+      parseCliArgs(["fetch", "https://example.com", "--max-chars", "4000", "--json"]),
+    ).toEqual({
+      kind: "fetch",
+      url: "https://example.com",
+      maxChars: 4000,
+      json: true,
+    });
   });
 
   it("throws CliUsageError for invalid commands or flags", () => {
     expect(() => parseCliArgs(["unknown"])).toThrow(CliUsageError);
     expect(() => parseCliArgs(["search"])).toThrow(CliUsageError);
+    expect(() => parseCliArgs(["fetch"])).toThrow(CliUsageError);
+    expect(() => parseCliArgs(["fetch", "https://a.com", "--max-chars", "abc"])).toThrow(
+      CliUsageError,
+    );
     expect(() => parseCliArgs(["search", "ok", "--max", "0"])).toThrow(CliUsageError);
     expect(() => parseCliArgs(["search", "ok", "--max", "abc"])).toThrow(CliUsageError);
     expect(() => parseCliArgs(["mcp", "--profile", "bad"])).toThrow(CliUsageError);

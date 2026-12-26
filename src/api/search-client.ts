@@ -1,5 +1,7 @@
 import type {
   ClientLifecycleState,
+  FetchOptions,
+  FetchResponse,
   HealthStatus,
   SearchOptions,
   SearchResponse,
@@ -18,7 +20,9 @@ import {
   TimeoutError,
 } from "../utils/errors.js";
 import {
+  fetchOptionsSchema,
   rustxngReadyzSchema,
+  rustxngScrapeResponseSchema,
   rustxngSearchResponseSchema,
   searchOptionsSchema,
 } from "./schemas.js";
@@ -340,6 +344,181 @@ export class SearchClient {
       }
       throw new SearchRequestError(
         `Failed to reach RustXNG at "${baseUrl}": ${(err as Error)?.message ?? String(err)}`,
+        { cause: err, retryable: true },
+      );
+    } finally {
+      combined.cleanup();
+      timeout.cleanup();
+    }
+  }
+
+  async fetch(
+    baseUrl: string,
+    input: FetchOptions,
+    callOptions: SearchCallOptions = {},
+  ): Promise<FetchResponse> {
+    const startedAt = Date.now();
+    const parsedInput = fetchOptionsSchema.safeParse(input);
+    if (!parsedInput.success) {
+      const summary = parsedInput.error.issues
+        .map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`)
+        .join("; ");
+      throw new InvalidSearchInputError(`Invalid fetch input: ${summary}`, {
+        details: { issues: parsedInput.error.issues },
+      });
+    }
+
+    const opts = parsedInput.data;
+    const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
+    const url = new URL(joinEndpointUrl(baseUrl, "/scrape"));
+    url.searchParams.set("url", opts.url);
+    url.searchParams.set("formats", (opts.formats ?? ["markdown"]).join(","));
+    url.searchParams.set("max_chars", String(opts.maxChars ?? 8_000));
+
+    const timeout = createTimeoutSignal(timeoutMs);
+    const combined = combineAbortSignals([
+      input.signal,
+      callOptions.signal,
+      timeout.signal,
+    ]);
+
+    try {
+      const response = await this.fetchImpl(url.toString(), {
+        method: "GET",
+        redirect: "manual",
+        headers: {
+          Accept: "application/json",
+          ...this.headers,
+        },
+        signal: combined.signal,
+      });
+
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location") ?? undefined;
+        await response.body?.cancel().catch(() => {});
+        throw new SearchRedirectError(
+          `Blocked redirect (HTTP ${response.status}) from RustXNG /scrape.`,
+          { status: response.status, location },
+        );
+      }
+
+      if (!response.ok) {
+        const bodyPreview = (
+          await readBodyTextWithLimit(
+            response,
+            Math.min(this.maxResponseBytes, 16 * 1024),
+          ).catch(() => "")
+        ).slice(0, 500);
+
+        let errorKind: string | undefined;
+        let errorMessage = bodyPreview;
+        try {
+          const parsedErr = JSON.parse(bodyPreview) as {
+            error?: string;
+            error_kind?: string;
+          };
+          if (typeof parsedErr.error === "string") {
+            errorMessage = parsedErr.error;
+          }
+          if (typeof parsedErr.error_kind === "string") {
+            errorKind = parsedErr.error_kind;
+          }
+        } catch {
+          // non-JSON error body
+        }
+
+        if (errorKind === "timeout") {
+          throw new TimeoutError(
+            `RustXNG /scrape timed out fetching "${opts.url}": ${errorMessage}`,
+            { details: { status: response.status, url: opts.url } },
+          );
+        }
+
+        if (/configured proxies/i.test(errorMessage)) {
+          throw new SearchRequestError(
+            `RustXNG /scrape is unavailable with HTTP/HTTPS proxy env vars configured (direct connections required for destination IP verification). Run without proxy env vars or configure [fetch] provider = "deepseek" in RustXNG settings. Upstream: ${errorMessage}`,
+            { status: response.status, retryable: false },
+          );
+        }
+
+        const retryAfterMs =
+          response.status === 429
+            ? parseRetryAfterMs(response.headers.get("retry-after"))
+            : undefined;
+        const retryable = response.status === 429 || response.status >= 500;
+        throw new SearchRequestError(
+          `RustXNG /scrape returned HTTP ${response.status}${errorMessage ? `: ${errorMessage}` : ""}`,
+          {
+            status: response.status,
+            retryAfterMs,
+            retryable,
+            details: errorKind ? { errorKind } : undefined,
+          },
+        );
+      }
+
+      const text = await readBodyTextWithLimit(response, this.maxResponseBytes);
+      let rawJson: unknown;
+      try {
+        rawJson = JSON.parse(text);
+      } catch (cause) {
+        const contentType = response.headers.get("content-type") ?? "unknown";
+        throw new SearchRequestError(
+          `RustXNG /scrape returned non-JSON body (content-type: ${contentType}).`,
+          { status: response.status, cause, retryable: false },
+        );
+      }
+
+      const parsedBody = rustxngScrapeResponseSchema.safeParse(rawJson);
+      if (!parsedBody.success) {
+        throw new SearchRequestError(
+          `RustXNG /scrape JSON payload failed schema validation: ${parsedBody.error.message}`,
+          { status: response.status, retryable: false },
+        );
+      }
+
+      const data = parsedBody.data;
+      return {
+        url: data.url,
+        status: data.status,
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.canonical !== undefined ? { canonical: data.canonical } : {}),
+        ...(data.language !== undefined ? { language: data.language } : {}),
+        ...(data.markdown !== undefined ? { markdown: data.markdown } : {}),
+        ...(data.links !== undefined ? { links: data.links } : {}),
+        ...(data.records !== undefined ? { records: data.records } : {}),
+        ...(data.chunks !== undefined ? { chunks: data.chunks } : {}),
+        ...(data.raw !== undefined ? { rawContent: data.raw } : {}),
+        ...(data.digest !== undefined ? { digest: data.digest } : {}),
+        truncated: data.truncated ?? false,
+        ...(data.fetched_at !== undefined ? { fetchedAt: data.fetched_at } : {}),
+        elapsedMs: data.elapsed_ms ?? Date.now() - startedAt,
+        raw: rawJson,
+      };
+    } catch (err) {
+      if (
+        err instanceof SearchRedirectError ||
+        err instanceof SearchRequestError ||
+        err instanceof InvalidSearchInputError ||
+        err instanceof TimeoutError
+      ) {
+        throw err;
+      }
+      if (timeout.signal.aborted) {
+        throw new TimeoutError(
+          `RustXNG /scrape request timed out after ${timeoutMs}ms.`,
+          { cause: err },
+        );
+      }
+      if (input.signal?.aborted || callOptions.signal?.aborted) {
+        throw new SearchRequestError("RustXNG /scrape request was aborted.", {
+          cause: err,
+          retryable: false,
+        });
+      }
+      throw new SearchRequestError(
+        `Failed to reach RustXNG /scrape at "${baseUrl}": ${(err as Error)?.message ?? String(err)}`,
         { cause: err, retryable: true },
       );
     } finally {

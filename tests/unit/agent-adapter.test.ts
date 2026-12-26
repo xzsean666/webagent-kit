@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createWebFetchTool,
   createWebSearchTool,
   toAnthropicTool,
   toOpenAIFunctionTool,
@@ -133,5 +134,76 @@ describe("agent adapter", () => {
       InvalidSearchInputError,
     );
     await expect(throwingTool.execute({ query: "ok" })).rejects.toThrow(TimeoutError);
+  });
+
+  it("enriches top results with markdown when enrichTopResults > 0 and degrades gracefully on fetch errors", async () => {
+    const mockClient: SearchCapableClient = {
+      search: vi.fn(async () => ({
+        query: "ts",
+        results: [
+          { title: "One", url: "https://a.example", content: "snip1", engines: ["mdn"] },
+          { title: "Two", url: "https://b.example", content: "snip2", engines: ["github"] },
+        ],
+        suggestions: [],
+        unresponsiveEngines: [],
+        elapsedMs: 10,
+      })),
+      fetch: vi.fn(async ({ url }) => {
+        if (url === "https://b.example") throw new TimeoutError("too slow");
+        return {
+          url,
+          status: "ok",
+          title: "One Full",
+          markdown: "# Full Markdown Body",
+          truncated: false,
+          elapsedMs: 25,
+        };
+      }),
+    };
+
+    const tool = createWebSearchTool(mockClient, {
+      enrichTopResults: 2,
+      enrichMaxChars: 100,
+    });
+    const out = await tool.execute({
+      query: "ts",
+      engines: ["mdn", "github"],
+    });
+
+    expect(mockClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({ engines: ["mdn", "github"] }),
+    );
+    expect(out.ok).toBe(true);
+    expect(out.results[0]?.fetched).toBe(true);
+    expect(out.results[0]?.content).toBe("# Full Markdown Body");
+    expect(out.results[1]?.fetched).toBeUndefined();
+    expect(out.results[1]?.snippet).toBe("snip2");
+  });
+
+  it("creates web_fetch tool with URL allowlist and markdown truncation", async () => {
+    const fetchMock = vi.fn(async () => ({
+      url: "https://allowed.example/doc",
+      status: "ok",
+      title: "Doc",
+      markdown: "M".repeat(300),
+      truncated: false,
+      elapsedMs: 15,
+    }));
+    const allowed = new Set(["https://allowed.example/doc"]);
+    const tool = createWebFetchTool(
+      { fetch: fetchMock },
+      { allowedUrls: allowed, maxContentChars: 120 },
+    );
+
+    const blocked = await tool.execute({ url: "https://other.example" });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error?.code).toBe("INVALID_SEARCH_INPUT");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const ok = await tool.execute({ url: "https://allowed.example/doc" });
+    expect(ok.ok).toBe(true);
+    expect(ok.untrustedExternalData).toBe(true);
+    expect(ok.truncated).toBe(true);
+    expect(Array.from(ok.markdown).length).toBe(120);
   });
 });

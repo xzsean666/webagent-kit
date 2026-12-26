@@ -2,6 +2,10 @@ import type { WebAgentLogger } from "../../types/index.js";
 import { InvalidConfigError } from "../../utils/errors.js";
 import { createStderrLogger, emitLog } from "../../utils/logger.js";
 import {
+  createWebFetchTool,
+  type WebFetchToolOptions,
+} from "../agent/web-fetch-tool.js";
+import {
   createWebSearchTool,
   type SearchCapableClient,
   type WebSearchToolOptions,
@@ -15,6 +19,9 @@ export interface McpServerOptions {
   name?: string;
   version?: string;
   toolOptions?: WebSearchToolOptions;
+  fetchToolOptions?: WebFetchToolOptions;
+  /** When true, web_fetch only reads URLs returned by web_search in this MCP session. */
+  restrictFetchToSearchResults?: boolean;
   logger?: WebAgentLogger;
 }
 
@@ -66,8 +73,8 @@ async function loadStdioTransport() {
 }
 
 /**
- * Builds an MCP Server exposing the `web_search` tool (reusing Agent Tool validation
- * and truncation rules). Callers embedding createMcpServer() manage client.close().
+ * Builds an MCP Server exposing `web_search` (and `web_fetch` when client implements fetch()).
+ * Callers embedding createMcpServer() manage client.close().
  */
 export async function createMcpServer(
   client: SearchCapableClient,
@@ -76,10 +83,34 @@ export async function createMcpServer(
   const { Server, ListToolsRequestSchema, CallToolRequestSchema } =
     await loadMcpSdk();
 
-  const tool = createWebSearchTool(client, {
+  const seenUrls = new Set<string>();
+  const searchTool = createWebSearchTool(client, {
     ...options.toolOptions,
     throwOnError: false,
+    onResultUrls: (urls) => {
+      for (const u of urls) seenUrls.add(u);
+      options.toolOptions?.onResultUrls?.(urls);
+    },
   });
+
+  const fetchTool =
+    typeof client.fetch === "function"
+      ? createWebFetchTool(
+          { fetch: (input) => client.fetch!(input) },
+          {
+            ...options.fetchToolOptions,
+            ...(options.restrictFetchToSearchResults
+              ? { allowedUrls: seenUrls }
+              : {}),
+            throwOnError: false,
+          },
+        )
+      : undefined;
+
+  const tools = [
+    searchTool,
+    ...(fetchTool ? [fetchTool] : []),
+  ];
 
   const server = new Server(
     {
@@ -94,21 +125,20 @@ export async function createMcpServer(
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [
-      {
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.parameters as {
-          type: "object";
-          properties?: Record<string, object>;
-          required?: string[];
-        },
+    tools: tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.parameters as {
+        type: "object";
+        properties?: Record<string, object>;
+        required?: string[];
       },
-    ],
+    })),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    if (request.params.name !== tool.name) {
+    const tool = tools.find((t) => t.name === request.params.name);
+    if (!tool) {
       const payload = {
         ok: false,
         untrustedExternalData: true,
@@ -144,7 +174,7 @@ export async function createMcpServer(
 }
 
 /**
- * Runs a dedicated MCP stdio server process exposing `web_search`.
+ * Runs a dedicated MCP stdio server process exposing `web_search` (and `web_fetch` when supported).
  * Strictly reserves stdout for JSON-RPC frames; all logs go to stderr.
  * Closes the provided WebAgentClient on stdin EOF, SIGINT, or SIGTERM.
  */

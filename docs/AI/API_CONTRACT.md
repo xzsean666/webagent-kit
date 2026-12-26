@@ -136,7 +136,11 @@ export interface ClientStatus {
 - `getStatus(): ClientStatus`
   - Synchronous snapshot (`mode`, `state`, `baseUrl?`, `pid?`, `binaryPath?`, `rustxngVersion?`, `lastError?`).
 - `close(): Promise<void>`
-  - Idempotent. Aborts in-flight `search()` requests via an internal client `AbortController`, waits for in-flight startup if active, stops managed child process in Local Mode, and detaches exit hooks. Subsequent `search()` / `ensureReady()` calls throw `ClientClosedError`.
+  - Idempotent. Aborts in-flight `search()` / `fetch()` requests via an internal client `AbortController`, waits for in-flight startup if active, stops managed child process in Local Mode, and detaches exit hooks. Subsequent calls throw `ClientClosedError`.
+- `fetch(input: FetchOptions): Promise<FetchResponse>`
+  - Calls `GET /scrape?url=...&formats=markdown&max_chars=...` to extract clean Markdown/PDF content (with `redirect: "manual"`, byte cap, actionable proxy `502` and timeout error mapping).
+  - Paired with `createWebFetchTool()` (`webagent-kit/adapters/agent`), MCP `web_fetch` tool (`webagent-kit/adapters/mcp`, supporting `restrictFetchToSearchResults`), and CLI `webagent-kit fetch <url>`.
+  - `createWebSearchTool()` also supports optional `engines`, `categories`, `defaultEngines`, `defaultCategories`, `enrichTopResults`, `enrichMaxChars`, and `onResultUrls`.
 
 ## 3. Search Request & Response Contract
 

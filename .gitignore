@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local caches and runtime data
+.cache/
+.rustxng/
+.webagent-kit/
+tmp/
+*.log
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local-only developer context (paths, tokens, scratch notes)
+docs/dev/
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

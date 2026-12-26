@@ -1,0 +1,91 @@
+{
+  "name": "webagent-kit",
+  "version": "0.1.0",
+  "description": "Lightweight, framework-agnostic Node.js / TypeScript Web Search SDK powered by upstream RustXNG (SDK, Agent Tool, MCP stdio server, and CLI).",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xzsean666/webagent-kit.git"
+  },
+  "homepage": "https://github.com/xzsean666/webagent-kit#readme",
+  "bugs": {
+    "url": "https://github.com/xzsean666/webagent-kit/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./adapters/agent": {
+      "import": {
+        "types": "./dist/adapters/agent.d.ts",
+        "default": "./dist/adapters/agent.js"
+      },
+      "require": {
+        "types": "./dist/adapters/agent.d.cts",
+        "default": "./dist/adapters/agent.cjs"
+      }
+    },
+    "./adapters/mcp": {
+      "import": {
+        "types": "./dist/adapters/mcp.d.ts",
+        "default": "./dist/adapters/mcp.js"
+      },
+      "require": {
+        "types": "./dist/adapters/mcp.d.cts",
+        "default": "./dist/adapters/mcp.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "webagent-kit": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "scripts",
+    "README.md",
+    "LICENSE",
+    "docs/AI/SKILL.md"
+  ],
+  "scripts": {
+    "prepare": "tsup",
+    "postinstall": "node scripts/postinstall.mjs",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration"
+  },
+  "dependencies": {
+    "zod": "^3.25.0"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@types/node": "^22.15.0",
+    "tsup": "^8.3.6",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
